@@ -19,9 +19,12 @@
 | Campo | Tipo | Notas |
 |---|---|---|
 | `id` | UUID (PK) | Generado automáticamente con `uuid4` |
-| `email` | String(255), unique, indexed | Email principal de acceso |
+| `email` | String(255), unique, indexed | Email principal de acceso. **Inmutable** tras crear la cuenta |
 | `password_hash` | String(255), nullable | Hash con bcrypt. Null si es OAuth |
-| `full_name` | String(120) | Nombre completo del usuario |
+| `full_name` | String(120) | Nombre completo del usuario (se recompone con `first_name` + `last_name` al editar el perfil) |
+| `first_name` | String(50), nullable | Nombres (edición de perfil, migración `c3d5e7f9a1b2`) |
+| `last_name` | String(50), nullable | Apellidos |
+| `username` | String(30), nullable, unique (`uq_users_username`) | Nombre de usuario en minúsculas |
 | `phone` | String(32), nullable | Para notificaciones SMS de emergencia |
 | `auth_provider` | Enum(`email`, `google`, `facebook`) | Proveedor de autenticación |
 | `provider_id` | String(255), nullable | Identificador externo OAuth |

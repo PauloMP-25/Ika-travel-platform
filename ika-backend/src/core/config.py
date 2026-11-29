@@ -41,6 +41,13 @@ class Configuracion(BaseSettings):
     # Presupuesto de tiempo del recomendador estructurado (Sprint 4, P4).
     GEMINI_TIMEOUT_RECOMENDACION_SEGUNDOS: float = 2.5
 
+    # --- Política de dominios de correo para cuentas NUEVAS ---
+    # Lista separada por comas (ej. "gmail.com,outlook.com"). PENDIENTE DE
+    # DEFINIR: el proyecto no tiene aún una política aprobada, así que vacía
+    # significa "sin restricción de dominio" (solo se valida el formato).
+    # Nunca se aplica a cuentas ya existentes (login, recuperación).
+    CORREO_DOMINIOS_PERMITIDOS: str = ""
+
     # --- Login social (Sprint 4, F1) ---
     # Lista separada por comas de los `client_id` OAuth aceptados (Android, iOS y web).
     GOOGLE_CLIENT_IDS: str = ""
@@ -97,6 +104,15 @@ class Configuracion(BaseSettings):
     def google_client_ids_lista(self) -> list[str]:
         """`GOOGLE_CLIENT_IDS` como lista limpia (para `GoogleAuthStrategy`)."""
         return [i.strip() for i in self.GOOGLE_CLIENT_IDS.split(",") if i.strip()]
+
+    @property
+    def correo_dominios_permitidos_lista(self) -> list[str]:
+        """`CORREO_DOMINIOS_PERMITIDOS` normalizada (minúsculas, sin `@`)."""
+        return [
+            d.strip().lower().lstrip("@")
+            for d in self.CORREO_DOMINIOS_PERMITIDOS.split(",")
+            if d.strip()
+        ]
 
 
 configuracion = Configuracion()

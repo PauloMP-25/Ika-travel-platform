@@ -4,6 +4,7 @@ import 'package:geolocator/geolocator.dart';
 import '../config/colores_tema.dart';
 import '../config/tema.dart';
 import '../config/traducciones_scope.dart';
+import '../config/validadores.dart';
 import '../services/auth_service.dart';
 import 'main_scaffold.dart';
 import 'pantalla_registro.dart';
@@ -442,11 +443,16 @@ class _PantallaLoginState extends State<PantallaLogin> {
                                   borderSide: BorderSide.none,
                                 ),
                               ),
+                              // Regla centralizada; en el login solo formato
+                              // (las cuentas existentes no se bloquean por la
+                              // política de dominios).
                               validator: (val) {
-                                if (val == null || val.trim().isEmpty) {
+                                final clave =
+                                    ValidadorCorreo.validarFormato(val);
+                                if (clave == 'ingresa_correo') {
                                   return context.tr('error_correo_vacio');
                                 }
-                                if (!val.contains('@') || !val.contains('.')) {
+                                if (clave != null) {
                                   return context.tr('error_correo_invalido');
                                 }
                                 return null;

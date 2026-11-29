@@ -37,7 +37,8 @@ def test_la_ultima_revision_es_la_de_la_correccion_14() -> None:
 
     head = scripts.get_current_head()
 
-    assert head == "3b9988fe5517", (
+    # Head actual: edición de perfil (`first_name`, `last_name`, `username`).
+    assert head == "c3d5e7f9a1b2", (
         f"El head cambió ({head}); actualiza este test y documenta la nueva "
         "revisión en docs/modelo_datos.md."
     )

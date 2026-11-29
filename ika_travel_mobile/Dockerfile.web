@@ -68,6 +68,9 @@ RUN git config --global --add safe.directory /opt/flutter \
 # Valores por defecto, que el .env de Dokploy puede sobreescribir.
 ARG API_URL="https://api.ika-travel.camiluxlym.com"
 ARG GOOGLE_WEB_CLIENT_ID=""
+# Dominios de correo para cuentas nuevas (vacio = sin restriccion). Debe
+# coincidir con CORREO_DOMINIOS_PERMITIDOS del backend. Politica pendiente.
+ARG CORREO_DOMINIOS_PERMITIDOS=""
 
 WORKDIR /app
 
@@ -105,7 +108,8 @@ RUN set -eu; \
     fi; \
     flutter build web --release \
         --dart-define=API_URL="${API_URL}" \
-        --dart-define=GOOGLE_WEB_CLIENT_ID="${GOOGLE_WEB_CLIENT_ID}"; \
+        --dart-define=GOOGLE_WEB_CLIENT_ID="${GOOGLE_WEB_CLIENT_ID}" \
+        --dart-define=CORREO_DOMINIOS_PERMITIDOS="${CORREO_DOMINIOS_PERMITIDOS}"; \
     rm -rf /tmp/entorno
 
 # ---------- Etapa 2: servir ----------

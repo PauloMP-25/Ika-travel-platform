@@ -27,6 +27,7 @@ import 'package:ika_travel_mobile/screens/pantalla_mas.dart';
 import 'package:ika_travel_mobile/screens/pantalla_detalle.dart';
 import 'package:ika_travel_mobile/screens/pantalla_detalle_dia.dart';
 import 'package:ika_travel_mobile/screens/pantalla_configuracion.dart';
+import 'package:ika_travel_mobile/screens/pantalla_editar_perfil.dart';
 import 'package:ika_travel_mobile/models/usuario_modelo.dart';
 import 'package:ika_travel_mobile/services/alertas_service.dart';
 import 'package:ika_travel_mobile/services/auth_service.dart';
@@ -48,6 +49,7 @@ Map<String, Widget> construirPantallas() => <String, Widget>{
       'ConfigurarAlertas': const PantallaConfigurarAlertas(),
       'Mas': const PantallaMas(),
       'Configuracion': const PantallaConfiguracion(),
+      'EditarPerfil': const PantallaEditarPerfil(),
       'Detalle': PantallaDetalle(lugar: LugaresMock.lugares.first),
       'DetalleDia': const PantallaDetalleDia(
         tituloActividad: 'Clima en Ica hoy',

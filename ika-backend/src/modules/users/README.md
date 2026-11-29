@@ -9,7 +9,14 @@ Estado: **funcional** (registro, login JWT, perfil). Autor: Dev 1.
 | POST | `/api/v1/auth/register` | público | Registro con email/contraseña → 201 |
 | POST | `/api/v1/auth/login` | público | Devuelve `TokenResponse` (JWT) |
 | GET | `/api/v1/users/me` | JWT | Perfil del usuario autenticado |
-| PUT | `/api/v1/users/me` | JWT | Actualiza `full_name` / `phone` |
+| PUT | `/api/v1/users/me` | JWT | Actualiza `first_name` / `last_name` / `username` / `phone` / idioma / preferencias. `email` es inmutable (422); `username` repetido → 409 `USERNAME_NO_DISPONIBLE` |
+
+### Edición de perfil — reglas (`validacion.py`, replicadas en `lib/config/validadores.dart`)
+
+- **Nombres / apellidos**: obligatorios si se envían, máx. 50, solo letras (con tildes), espacios, `'` y `-`. Al cambiarlos se recompone `full_name`.
+- **Username**: 3–30 caracteres `[a-z0-9._]`, empieza y termina en letra o número, se guarda en minúsculas y es único (`uq_users_username`).
+- **Correo**: no se puede cambiar. `UserUpdate` usa `extra="forbid"` y el servicio aplica una lista blanca (`CAMPOS_PERFIL_EDITABLES`).
+- **Dominios de correo** (`CORREO_DOMINIOS_PERMITIDOS`): solo para cuentas **nuevas** (registro y alta con Google). Vacía = sin restricción. **Política pendiente de definir.**
 
 ## Estructura
 

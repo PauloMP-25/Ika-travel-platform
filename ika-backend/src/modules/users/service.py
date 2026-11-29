@@ -24,14 +24,17 @@ from src.modules.users.email import (
 )
 from src.modules.users.exceptions import (
     ConsentimientoRequeridoException,
+    DominioCorreoNoPermitidoException,
     EmailSocialNoVerificadoException,
     InactiveUserException,
     InvalidCredentialsException,
     ProveedorSocialNoSoportadoException,
     ResetTokenInvalidoException,
     UserAlreadyExistsException,
+    UsernameNoDisponibleException,
 )
 from src.modules.users.models import AuthProvider, PasswordResetToken, User, UserRole
+from src.modules.users.validacion import dominio_permitido
 from src.modules.users.schemas import (
     ForgotPasswordRequest,
     GoogleLoginRequest,
@@ -47,7 +50,9 @@ logger = logging.getLogger(__name__)
 
 
 async def register_user(db: AsyncSession, data: UserCreate) -> User:
-    """Crea una cuenta nueva con contraseña (valida email único)."""
+    """Crea una cuenta nueva con contraseña (valida email único y dominio)."""
+    if not dominio_permitido(data.email):
+        raise DominioCorreoNoPermitidoException()
     existing = await repository.get_user_by_email(db, data.email)
     if existing is not None:
         raise UserAlreadyExistsException(data.email)
@@ -104,19 +109,68 @@ async def login_user(db: AsyncSession, data: UserLogin) -> TokenResponse:
     )
 
 
+# Lista blanca de columnas que `PUT /users/me` puede escribir. Segunda
+# barrera tras `UserUpdate(extra="forbid")`: aunque el esquema cambie, el
+# servicio jamás toca `email`, `role`, `role_id`, `is_active`, etc.
+CAMPOS_PERFIL_EDITABLES = frozenset(
+    {
+        "full_name",
+        "first_name",
+        "last_name",
+        "username",
+        "phone",
+        "preferred_language",
+        "preferences",
+    }
+)
+
+
+def _componer_nombre_completo(nombres: str | None, apellidos: str | None) -> str:
+    return " ".join(p for p in (nombres, apellidos) if p)[:120]
+
+
 async def update_user_profile(
     db: AsyncSession, user: User, data: UserUpdate
 ) -> User:
-    """Actualiza únicamente los campos enviados (no-`None`)."""
-    updates = data.model_dump(exclude_unset=True)
+    """Actualiza únicamente los campos enviados (no-`None`) del propio usuario.
+
+    - El correo nunca se modifica (ni siquiera es un campo de `UserUpdate`).
+    - Si cambian nombres o apellidos, `full_name` se recompone para que el
+      resto de la plataforma muestre el nombre nuevo.
+    - El `username` debe ser único: si lo tiene otra cuenta -> 409.
+    """
+    updates = {
+        campo: valor
+        for campo, valor in data.model_dump(exclude_unset=True).items()
+        if valor is not None and campo in CAMPOS_PERFIL_EDITABLES
+    }
+
+    nuevo_username = updates.get("username")
+    if nuevo_username is not None and nuevo_username != user.username:
+        otro = await repository.get_user_by_username(db, nuevo_username)
+        if otro is not None and otro.id != user.id:
+            raise UsernameNoDisponibleException()
+
     for field, value in updates.items():
-        if value is not None:
-            if field == "preferences" and isinstance(value, list):
-                value = [p.value if hasattr(p, "value") else str(p) for p in value]
-            setattr(user, field, value)
+        if field == "preferences" and isinstance(value, list):
+            value = [p.value if hasattr(p, "value") else str(p) for p in value]
+        setattr(user, field, value)
+
+    # Solo se recompone con ambos presentes: una cuenta antigua que envía
+    # únicamente apellidos no pierde su nombre mostrado.
+    if ("first_name" in updates or "last_name" in updates) and (
+        user.first_name and user.last_name
+    ):
+        user.full_name = _componer_nombre_completo(user.first_name, user.last_name)
 
     db.add(user)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        # Carrera: otra cuenta tomó el mismo username entre la consulta y el
+        # commit. El UNIQUE de la BD es la garantía final.
+        await db.rollback()
+        raise UsernameNoDisponibleException() from exc
     await db.refresh(user)
     return user
 
@@ -189,6 +243,11 @@ async def autenticar_social(
     if not consentimiento:
         # RN datos personales (Ley N° 29733): no se crea la cuenta sin consentimiento.
         raise ConsentimientoRequeridoException()
+
+    # Política de dominios: solo para cuentas NUEVAS. Las existentes (ramas de
+    # arriba) siguen entrando aunque su dominio no esté en la lista.
+    if not dominio_permitido(identidad.email):
+        raise DominioCorreoNoPermitidoException()
 
     usuario = User(
         email=identidad.email,

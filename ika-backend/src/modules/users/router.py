@@ -108,7 +108,13 @@ async def update_current_user(
     current_user: CurrentUser,
     db: DbSession,
 ) -> UserResponse:
-    """Actualiza el perfil del usuario autenticado."""
+    """Actualiza el perfil del usuario autenticado (solo el suyo: no hay `id` en la ruta).
+
+    Campos editables: nombres, apellidos, nombre de usuario, teléfono, idioma
+    y preferencias. Enviar `email` (o cualquier campo no declarado) responde
+    422; un `username` ya usado por otra cuenta responde 409. La sesión (JWT)
+    no se invalida.
+    """
     user = await service.update_user_profile(db, current_user, data)
     return UserResponse.model_validate(user)
 

@@ -9,6 +9,7 @@ import 'pantalla_favoritos.dart';
 import 'pantalla_alertas.dart';
 import 'pantalla_configuracion.dart';
 import 'pantalla_configurar_alertas.dart';
+import 'pantalla_editar_perfil.dart';
 import 'pantalla_login.dart';
 import 'pantalla_planer.dart';
 import 'pantalla_prestadores.dart';
@@ -316,6 +317,20 @@ class PantallaMas extends StatelessWidget {
                         color: colorTexto,
                       ),
                     ),
+                    if (!esInvitado &&
+                        usuario.username != null &&
+                        usuario.username!.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        '@${usuario.username}',
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColores.naranjaBoton,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 2),
                     Text(
                       esInvitado
@@ -468,6 +483,30 @@ class PantallaMas extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 children: [
                   _buildTarjetaPerfil(context),
+
+                  // Edición de perfil: solo para cuentas registradas.
+                  ValueListenableBuilder<UsuarioModelo?>(
+                    valueListenable: AuthService().usuarioNotifier,
+                    builder: (context, usuario, _) {
+                      if (usuario == null || usuario.esInvitado) {
+                        return const SizedBox.shrink();
+                      }
+                      return _itemMenu(
+                        context,
+                        icono: Icons.manage_accounts_outlined,
+                        titulo: context.tr('editar_perfil'),
+                        subtitulo: context.tr('editar_perfil_sub'),
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const PantallaEditarPerfil(),
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  ),
 
                   _itemMenu(
                     context,

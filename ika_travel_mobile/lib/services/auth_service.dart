@@ -22,6 +22,20 @@ class ResultadoAuth {
   });
 }
 
+/// Resultado de guardar el perfil en el backend.
+///
+/// `claveMensaje` es una clave de `Traducciones` para que la pantalla la
+/// muestre en el idioma del usuario. Nunca incluye datos de otras cuentas.
+class ResultadoEdicionPerfil {
+  final bool exitoso;
+  final String claveMensaje;
+
+  const ResultadoEdicionPerfil({
+    required this.exitoso,
+    required this.claveMensaje,
+  });
+}
+
 /// Servicio singleton para autenticación y gestión de sesión en Ika Travel.
 class AuthService {
   static final AuthService _instancia = AuthService._interno();
@@ -315,6 +329,15 @@ class AuthService {
         );
       }
 
+      if (respuesta != null &&
+          _codigoError(respuesta) == 'DOMINIO_CORREO_NO_PERMITIDO') {
+        cargandoNotifier.value = false;
+        return const ResultadoAuth(
+          exitoso: false,
+          mensaje: 'El dominio de tu correo electrónico no está permitido.',
+        );
+      }
+
       if (respuesta != null && respuesta.statusCode == 422) {
         cargandoNotifier.value = false;
         return const ResultadoAuth(
@@ -414,6 +437,19 @@ class AuthService {
         );
       }
 
+      // El servidor respondió pero rechazó los datos (p. ej. dominio de
+      // correo no permitido): no se crea una cuenta local en su lugar.
+      if (respuesta != null &&
+          (respuesta.statusCode == 422 || respuesta.statusCode == 400)) {
+        cargandoNotifier.value = false;
+        return ResultadoAuth(
+          exitoso: false,
+          mensaje: _codigoError(respuesta) == 'DOMINIO_CORREO_NO_PERMITIDO'
+              ? 'El dominio de tu correo electrónico no está permitido.'
+              : 'Revisa los datos ingresados e inténtalo de nuevo.',
+        );
+      }
+
       // Fallback local: crear cuenta localmente
       final nuevoUsuario = UsuarioModelo(
         id: 'usr_${DateTime.now().millisecondsSinceEpoch}',
@@ -502,6 +538,121 @@ class AuthService {
     );
     await _guardarSesion(actualizado);
     return true;
+  }
+
+  /// `true` si la sesión tiene un JWT real emitido por el backend (no es
+  /// invitado, ni la cuenta demo, ni una sesión creada en modo local).
+  bool get sesionConectadaAlServidor {
+    final usuario = usuarioActual;
+    final token = usuario?.token;
+    if (usuario == null || usuario.esInvitado) return false;
+    if (token == null || token.isEmpty) return false;
+    if (token.startsWith('jwt_offline')) return false;
+    if (token == UsuarioModelo.demo().token) return false;
+    return true;
+  }
+
+  /// Guarda nombres, apellidos y nombre de usuario en `PUT /api/v1/users/me`.
+  ///
+  /// Solo envía esos tres campos: el correo **nunca** forma parte del cuerpo.
+  /// Si el backend acepta el cambio, la sesión local se actualiza con su
+  /// respuesta conservando el mismo token, de modo que la sesión sigue activa
+  /// y todas las pantallas que escuchan `usuarioNotifier` se refrescan.
+  Future<ResultadoEdicionPerfil> actualizarDatosCuenta({
+    required String nombres,
+    required String apellidos,
+    required String username,
+  }) async {
+    final usuario = usuarioActual;
+    if (!sesionConectadaAlServidor || usuario == null) {
+      return const ResultadoEdicionPerfil(
+        exitoso: false,
+        claveMensaje: 'perfil_sesion_sin_servidor',
+      );
+    }
+
+    final http.Response respuesta;
+    try {
+      respuesta = await http
+          .put(
+            Uri.parse(ApiConfig.usersMe),
+            headers: {
+              ...ApiConfig.defaultHeaders,
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer ${usuario.token}',
+            },
+            body: jsonEncode({
+              'first_name': nombres.trim(),
+              'last_name': apellidos.trim(),
+              'username': username.trim().toLowerCase(),
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
+    } catch (e) {
+      debugPrint('No se pudo guardar el perfil (${e.runtimeType})');
+      return const ResultadoEdicionPerfil(
+        exitoso: false,
+        claveMensaje: 'perfil_error_conexion',
+      );
+    }
+
+    if (respuesta.statusCode == 200) {
+      try {
+        final datos =
+            jsonDecode(utf8.decode(respuesta.bodyBytes)) as Map<String, dynamic>;
+        final actualizado = UsuarioModelo.fromJson({
+          ...datos,
+          'token': usuario.token,
+          'es_invitado': false,
+        });
+        // Se conserva lo que el backend no devuelve pero la sesión sí tenía.
+        await _guardarSesion(
+          actualizado.copyWith(phone: actualizado.phone ?? usuario.phone),
+        );
+        return const ResultadoEdicionPerfil(
+          exitoso: true,
+          claveMensaje: 'perfil_actualizado',
+        );
+      } catch (_) {
+        return const ResultadoEdicionPerfil(
+          exitoso: false,
+          claveMensaje: 'perfil_error_guardar',
+        );
+      }
+    }
+
+    final codigo = _codigoError(respuesta);
+    if (respuesta.statusCode == 409 || codigo == 'USERNAME_NO_DISPONIBLE') {
+      return const ResultadoEdicionPerfil(
+        exitoso: false,
+        claveMensaje: 'error_username_en_uso',
+      );
+    }
+    if (respuesta.statusCode == 401) {
+      return const ResultadoEdicionPerfil(
+        exitoso: false,
+        claveMensaje: 'perfil_sesion_expirada',
+      );
+    }
+    if (respuesta.statusCode == 422) {
+      return const ResultadoEdicionPerfil(
+        exitoso: false,
+        claveMensaje: 'perfil_datos_invalidos',
+      );
+    }
+    return const ResultadoEdicionPerfil(
+      exitoso: false,
+      claveMensaje: 'perfil_error_guardar',
+    );
+  }
+
+  /// Extrae el `codigo` estable del cuerpo de error del backend (si lo hay).
+  String? _codigoError(http.Response respuesta) {
+    try {
+      final datos = jsonDecode(utf8.decode(respuesta.bodyBytes));
+      if (datos is Map<String, dynamic>) return datos['codigo']?.toString();
+    } catch (_) {}
+    return null;
   }
 
   Future<void> _guardarSesion(UsuarioModelo usuario) async {

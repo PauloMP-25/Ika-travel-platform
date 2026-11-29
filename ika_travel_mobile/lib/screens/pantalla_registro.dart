@@ -5,7 +5,9 @@ import '../config/tema.dart';
 import '../config/idioma_manager.dart';
 import '../config/traducciones.dart';
 import '../config/traducciones_scope.dart';
+import '../config/validadores.dart';
 import '../services/auth_service.dart';
+import '../widgets/campo_formulario_ika.dart';
 import 'main_scaffold.dart';
 import 'pantalla_login.dart';
 
@@ -119,76 +121,18 @@ class _PantallaRegistroState extends State<PantallaRegistro> {
       TextCapitalization textCapitalization = TextCapitalization.none,
       String? Function(String?)? validator,
     }) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(left: 4, bottom: 6),
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: colorTextoSec,
-              ),
-            ),
-          ),
-          Container(
-            decoration: BoxDecoration(
-              color: colorFondo.withValues(alpha: 0.5),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: colorTextoSec.withValues(alpha: 0.15),
-                width: 1,
-              ),
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                if (icono != null) ...[
-                  Icon(icono, color: colorTextoSec, size: 22),
-                  const SizedBox(width: 10),
-                ],
-                Expanded(
-                  child: TextFormField(
-                    controller: controller,
-                    keyboardType: keyboardType,
-                    obscureText: obscure,
-                    textCapitalization: textCapitalization,
-                    validator: validator,
-                    style: TextStyle(color: colorTexto, fontSize: 15),
-                    decoration: InputDecoration(
-                      hintText: hint,
-                      helperText: helper,
-                      hintStyle: TextStyle(
-                        color: colorTextoSec.withValues(alpha: 0.5),
-                        fontSize: 14,
-                      ),
-                      helperStyle: TextStyle(
-                        color: colorTextoSec.withValues(alpha: 0.7),
-                        fontSize: 11,
-                      ),
-                      suffixIcon: sufijo,
-                      suffixIconConstraints: const BoxConstraints(
-                        minWidth: 40,
-                        minHeight: 40,
-                      ),
-                      filled: false,
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 14),
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      errorBorder: InputBorder.none,
-                      focusedErrorBorder: InputBorder.none,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+      // Estilo compartido con la edición de perfil.
+      return CampoFormularioIka(
+        controller: controller,
+        label: label,
+        hint: hint,
+        icono: icono,
+        sufijo: sufijo,
+        helper: helper,
+        keyboardType: keyboardType,
+        obscure: obscure,
+        textCapitalization: textCapitalization,
+        validator: validator,
       );
     }
 
@@ -343,14 +287,11 @@ class _PantallaRegistroState extends State<PantallaRegistro> {
                             hint: context.tr('ej_correo'), // ✅ ahora traducido
                             icono: Icons.email_outlined,
                             keyboardType: TextInputType.emailAddress,
+                            // Regla centralizada: formato + dominio permitido.
                             validator: (val) {
-                              if (val == null || val.trim().isEmpty) {
-                                return context.tr('ingresa_correo');
-                              }
-                              if (!val.contains('@') || !val.contains('.')) {
-                                return context.tr('correo_invalido');
-                              }
-                              return null;
+                              final clave =
+                                  ValidadorCorreo.validarParaRegistro(val);
+                              return clave == null ? null : context.tr(clave);
                             },
                           ),
                           const SizedBox(height: 14),

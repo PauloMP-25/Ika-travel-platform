@@ -32,6 +32,8 @@ x-env-backend: &env-backend
 
   ORIGENES_CORS: ${ORIGENES_CORS:-*}
   GOOGLE_CLIENT_IDS: ${GOOGLE_CLIENT_IDS-}
+  # Dominios de correo para cuentas nuevas (vacío = sin restricción; política pendiente).
+  CORREO_DOMINIOS_PERMITIDOS: ${CORREO_DOMINIOS_PERMITIDOS-}
 
   # --- IA (Gemini) ---
   GEMINI_API_KEY: ${GEMINI_API_KEY-}

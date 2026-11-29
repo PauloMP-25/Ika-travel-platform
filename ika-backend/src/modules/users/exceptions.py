@@ -49,6 +49,28 @@ class InactiveUserException(UsersException):
 
 
 # ----------------------------------------------------------------------
+# Edición de perfil
+# ----------------------------------------------------------------------
+class UsernameNoDisponibleException(UsersException):
+    """El nombre de usuario ya pertenece a otra cuenta (HTTP 409).
+
+    El mensaje no revela a quién pertenece ni ningún otro dato de esa cuenta.
+    """
+
+    status_code = 409
+    codigo = "USERNAME_NO_DISPONIBLE"
+    default_detail = "Ese nombre de usuario ya está en uso. Elige otro."
+
+
+class DominioCorreoNoPermitidoException(UsersException):
+    """El dominio del correo no está autorizado para crear cuentas (HTTP 422)."""
+
+    status_code = 422
+    codigo = "DOMINIO_CORREO_NO_PERMITIDO"
+    default_detail = "El dominio de tu correo electrónico no está permitido."
+
+
+# ----------------------------------------------------------------------
 # Recuperación de contraseña (RF-03)
 # ----------------------------------------------------------------------
 class ResetTokenInvalidoException(UsersException):

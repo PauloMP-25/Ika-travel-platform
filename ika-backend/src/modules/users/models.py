@@ -99,6 +99,8 @@ class User(Base):
             unique=True,
             postgresql_where=text("provider_id IS NOT NULL"),
         ),
+        # Edición de perfil: el nombre de usuario es único (en minúsculas).
+        UniqueConstraint("username", name="uq_users_username"),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
@@ -107,6 +109,15 @@ class User(Base):
     )
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     full_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    # Edición de perfil: nombres y apellidos por separado. `full_name` se
+    # mantiene sincronizado ("nombres apellidos") porque el resto de la
+    # plataforma lo muestra. Nulos en las cuentas anteriores a este cambio.
+    first_name: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    last_name: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    # Siempre en minúsculas (unicidad insensible a mayúsculas). Nulo hasta que
+    # el usuario lo elige; PostgreSQL permite varios NULL en un UNIQUE.
+    # (restricción `uq_users_username` en `__table_args__`)
+    username: Mapped[str | None] = mapped_column(String(30), nullable=True)
     phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
     auth_provider: Mapped[AuthProvider] = mapped_column(
         Enum(AuthProvider, name="auth_provider", values_callable=_enum_values),

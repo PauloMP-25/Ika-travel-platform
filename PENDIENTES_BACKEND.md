@@ -244,3 +244,14 @@ No se arregla con un `git pull`, porque no vive en el repositorio:
   - Muestra datos institucionales completos: RUC, N° de Padrón DIRCETUR, Dirección física, Horarios de atención, insignia de estado formal validado y descargo de contratación directa sin intermediación de pagos.
   - Canales oficiales de contacto operativos: botones interactivos de WhatsApp (con mensaje preconfigurado), llamada directa y correo electrónico.
   - Listado completo de tours certificados con nombre, descripción, precio en Soles (S/.), duración en horas y destino asociado.
+
+---
+
+## 13. Política de dominios de correo permitidos (PENDIENTE DE DEFINIR)
+
+**Estado:** el mecanismo está implementado, pero **no hay una lista aprobada**. El proyecto no tenía ninguna política previa, así que no se inventó una.
+
+- **Backend:** variable `CORREO_DOMINIOS_PERMITIDOS` (separada por comas, ej. `gmail.com,outlook.com`) en `src/core/config.py`, `.env.example` y `docker-compose.dokploy.yml`. Se aplica solo al **crear** cuentas (`POST /auth/register` y primera entrada con Google) y responde 422 `DOMINIO_CORREO_NO_PERMITIDO`.
+- **Frontend:** `--dart-define=CORREO_DOMINIOS_PERMITIDOS=...` (también en `Dockerfile.web`), leída por `lib/config/validadores.dart` (`ValidadorCorreo`). Se aplica en el formulario de registro; el login solo valida el formato.
+- **Vacía = sin restricción** (solo formato). Las cuentas existentes nunca se bloquean ni se modifican.
+- **Acción pendiente:** que el equipo defina la lista y la configure **igual** en el backend (Dokploy) y en las compilaciones del móvil/web.
