@@ -4,6 +4,7 @@ import '../config/colores_tema.dart';
 import '../config/navegacion_service.dart';
 import '../config/tema.dart';
 import '../config/traducciones_scope.dart';
+import '../models/filtros_actividades.dart';
 import '../models/lugar_modelo.dart';
 import '../services/lugares_service.dart';
 import 'pantalla_detalle.dart';
@@ -25,13 +26,11 @@ class PantallaActividades extends StatefulWidget {
 class _PantallaActividadesState extends State<PantallaActividades> {
   final TextEditingController _buscadorController = TextEditingController();
   final LugaresService _lugaresService = LugaresService();
+  final FiltrosActividades<LugarIca> _filtros = FiltrosActividades.paraLugares();
 
   List<LugarIca> _lugares = const [];
   List<String> _categorias = const [];
   bool _cargando = true;
-
-  String _textoBusqueda = '';
-  String _categoriaSeleccionada = 'Todas';
 
   @override
   void initState() {
@@ -59,11 +58,9 @@ class _PantallaActividadesState extends State<PantallaActividades> {
     });
   }
 
-  List<LugarIca> get _filtrados => _lugaresService.filtrar(
-    _lugares,
-    categoria: _categoriaSeleccionada,
-    texto: _textoBusqueda,
-  );
+  /// Filtros aplicados sobre el catálogo único: OR dentro de cada grupo y AND
+  /// entre grupos (incluida la búsqueda por texto).
+  List<LugarIca> get _filtrados => _lugares.where(_filtros.coincide).toList();
 
   /// Traduce las categorías conocidas; las nuevas de la BD se muestran tal cual.
   String _etiquetaCategoria(String categoria) {
@@ -87,6 +84,19 @@ class _PantallaActividadesState extends State<PantallaActividades> {
     }
   }
 
+  void _alternarFiltro(String grupo, String valor) =>
+      setState(() => _filtros.alternar(grupo, valor));
+
+  void _limpiarGrupo(String grupo) =>
+      setState(() => _filtros.limpiarGrupo(grupo));
+
+  void _limpiarFiltros() {
+    setState(() {
+      _buscadorController.clear();
+      _filtros.limpiarTodo();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorTexto = TemaApp.texto(context);
@@ -100,7 +110,7 @@ class _PantallaActividadesState extends State<PantallaActividades> {
             _encabezado(colorTexto, visibles.length),
             _buscador(),
             const SizedBox(height: 12),
-            _chipsCategorias(colorTexto),
+            _filtrosVisuales(colorTexto),
             if (!_cargando && _lugaresService.usandoMocks) _avisoSinConexion(),
             const SizedBox(height: 10),
             Expanded(child: _contenido(visibles)),
@@ -160,20 +170,21 @@ class _PantallaActividadesState extends State<PantallaActividades> {
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: TextField(
         controller: _buscadorController,
-        onChanged: (valor) => setState(() => _textoBusqueda = valor),
+        onChanged: (valor) =>
+            setState(() => _filtros.definirTextoBusqueda(valor)),
         style: TextStyle(color: colorTexto),
         decoration: InputDecoration(
           hintText: context.tr('buscar_actividad'),
           hintStyle: TextStyle(color: colorTextoSecundario, fontSize: 14),
           prefixIcon: const Icon(Icons.search_rounded,
               color: AppColores.naranjaBoton),
-          suffixIcon: _textoBusqueda.isNotEmpty
+          suffixIcon: _filtros.hayTextoBusqueda
               ? IconButton(
                   icon: const Icon(Icons.clear_rounded, size: 20),
                   color: colorTextoSecundario,
                   onPressed: () {
                     _buscadorController.clear();
-                    setState(() => _textoBusqueda = '');
+                    setState(() => _filtros.limpiarTextoBusqueda());
                   },
                 )
               : null,
@@ -200,62 +211,154 @@ class _PantallaActividadesState extends State<PantallaActividades> {
     );
   }
 
-  Widget _chipsCategorias(Color colorTexto) {
-    final opciones = ['Todas', ..._categorias];
-
-    return SizedBox(
-      height: 38,
-      child: ListView.separated(
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        scrollDirection: Axis.horizontal,
-        itemCount: opciones.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
-        itemBuilder: (context, index) {
-          final categoria = opciones[index];
-          final esTodas = categoria == 'Todas';
-          final seleccionada = _categoriaSeleccionada == categoria;
-          final estilo = CategoriasLugar.estilo(categoria);
-          final color = esTodas ? AppColores.naranjaBoton : estilo.color;
-
-          return InkWell(
-            borderRadius: BorderRadius.circular(20),
-            onTap: () => setState(() => _categoriaSeleccionada = categoria),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              decoration: BoxDecoration(
-                color: seleccionada ? color : TemaApp.tarjeta(context),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: seleccionada
-                      ? color
-                      : color.withValues(alpha: 0.35),
-                  width: 1.3,
+  /// Fila de categorías más las de zona y tipo, derivadas de los mismos
+  /// lugares. Mantiene el estilo de chips original de la pantalla.
+  Widget _filtrosVisuales(Color colorTexto) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _filaFiltros(
+          etiqueta: context.tr('filtrar_categoria'),
+          grupo: FiltrosActividades.categoria,
+          opciones: _categorias,
+          colorTexto: colorTexto,
+          etiquetaDe: _etiquetaCategoria,
+          iconoDe: (valor) => CategoriasLugar.estilo(valor).icono,
+          colorDe: (valor) => CategoriasLugar.estilo(valor).color,
+        ),
+        _filaFiltros(
+          etiqueta: context.tr('filtrar_zona'),
+          grupo: FiltrosActividades.zona,
+          opciones: _filtros.opciones(FiltrosActividades.zona, _lugares),
+          colorTexto: colorTexto,
+          etiquetaDe: (valor) => valor,
+          iconoDe: (_) => Icons.location_on_rounded,
+          colorDe: (_) => AppColores.turquesaOasis,
+        ),
+        _filaFiltros(
+          etiqueta: context.tr('filtrar_tipo'),
+          grupo: FiltrosActividades.tipo,
+          opciones: _filtros.opciones(FiltrosActividades.tipo, _lugares),
+          colorTexto: colorTexto,
+          etiquetaDe: _etiquetaCategoria,
+          iconoDe: (_) => Icons.category_rounded,
+          colorDe: (_) => AppColores.naranjaBoton,
+        ),
+        if (_filtros.hayFiltros)
+          Align(
+            alignment: Alignment.centerRight,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: TextButton.icon(
+                key: const Key('limpiar_filtros'),
+                onPressed: _limpiarFiltros,
+                icon: const Icon(Icons.clear_all_rounded, size: 16),
+                label: Text(context.tr('limpiar_filtros')),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColores.naranjaBoton,
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(0, 30),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
               ),
-              child: Row(
-                children: [
-                  Icon(
-                    esTodas ? Icons.apps_rounded : estilo.icono,
-                    size: 15,
-                    color: seleccionada ? Colors.white : color,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    _etiquetaCategoria(categoria),
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: seleccionada
-                          ? FontWeight.bold
-                          : FontWeight.w500,
-                      color: seleccionada ? Colors.white : colorTexto,
-                    ),
-                  ),
-                ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _filaFiltros({
+    required String etiqueta,
+    required String grupo,
+    required List<String> opciones,
+    required Color colorTexto,
+    required String Function(String) etiquetaDe,
+    required IconData Function(String) iconoDe,
+    required Color Function(String) colorDe,
+  }) {
+    if (opciones.isEmpty) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Text(
+              etiqueta,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: TemaApp.textoSecundario(context),
               ),
             ),
-          );
-        },
+          ),
+          const SizedBox(height: 6),
+          SizedBox(
+            height: 38,
+            child: ListView.separated(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              scrollDirection: Axis.horizontal,
+              itemCount: opciones.length + 1,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                final esTodas = index == 0;
+                final valor = esTodas ? 'Todas' : opciones[index - 1];
+                final seleccionada = esTodas
+                    ? _filtros.seleccionados(grupo).isEmpty
+                    : _filtros.estaSeleccionado(grupo, valor);
+                final color = esTodas ? AppColores.naranjaBoton : colorDe(valor);
+                final icono = esTodas ? Icons.apps_rounded : iconoDe(valor);
+
+                return InkWell(
+                  key: ValueKey('filtro_${grupo}_${esTodas ? 'todas' : valor}'),
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: () => esTodas
+                      ? _limpiarGrupo(grupo)
+                      : _alternarFiltro(grupo, valor),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    decoration: BoxDecoration(
+                      color: seleccionada ? color : TemaApp.tarjeta(context),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: seleccionada
+                            ? color
+                            : color.withValues(alpha: 0.35),
+                        width: 1.3,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          icono,
+                          size: 15,
+                          color: seleccionada ? Colors.white : color,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          esTodas
+                              ? context.tr('categoria_todas')
+                              : etiquetaDe(valor),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: seleccionada
+                                ? FontWeight.bold
+                                : FontWeight.w500,
+                            color: seleccionada ? Colors.white : colorTexto,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -335,13 +438,7 @@ class _PantallaActividadesState extends State<PantallaActividades> {
               ),
               const SizedBox(height: 14),
               TextButton.icon(
-                onPressed: () {
-                  _buscadorController.clear();
-                  setState(() {
-                    _textoBusqueda = '';
-                    _categoriaSeleccionada = 'Todas';
-                  });
-                },
+                onPressed: _limpiarFiltros,
                 icon: const Icon(Icons.refresh_rounded, size: 18),
                 label: Text(context.tr('limpiar')),
               ),
