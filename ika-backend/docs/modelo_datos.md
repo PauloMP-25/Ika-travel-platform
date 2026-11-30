@@ -42,6 +42,28 @@
 
 Seed de `roles` (migración `b7c9e1f4a2d6`): `tourist` y `dircetur_admin`, alineados con los actores de negocio del informe. Los permisos de administrador (`require_dircetur_admin`, borrado de reseñas) se resuelven comparando `users.role_id` con el UUID del rol `dircetur_admin`. No se aplica RLS: el proyecto autoriza en la capa de backend (JWT + dependencias).
 
+**`PasswordResetToken`** (RF-03 v2 — recuperación por código, migraciones `e5c1a7b93f28` + `c7f3a9d21b64`)
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID (PK) | |
+| `user_id` | UUID, FK → `users.id`, NOT NULL | `ON DELETE CASCADE`; índice `ix_password_reset_tokens_user_id` |
+| `token_hash` | String(64), NOT NULL, unique (`uq_password_reset_tokens_token_hash`) | HMAC-SHA256 del **código de 6 dígitos** con pepper de entorno (nunca el código en claro) |
+| `attempts` | Integer, NOT NULL, default 0 | Intentos fallidos; máximo 3 |
+| `created_at` / `expires_at` | DateTime (tz) | TTL de 10 minutos |
+| `used_at` | DateTime (tz), nullable | Un solo uso; también marca el bloqueo al agotar intentos y la invalidación por solicitud nueva |
+
+**`PasswordResetAuthorization`** (RF-03 v2 — tabla nueva, migración `c7f3a9d21b64`)
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID (PK) | |
+| `user_id` | UUID, FK → `users.id`, NOT NULL | `ON DELETE CASCADE`; índice `ix_password_reset_authorizations_user_id` |
+| `code_id` | UUID, FK → `password_reset_tokens.id`, nullable | `ON DELETE SET NULL` (borrar el código no borra la auth) |
+| `token_hash` | String(64), NOT NULL, unique (`uq_password_reset_authorizations_token_hash`) | HMAC-SHA256 de la autorización opaca (`secrets.token_urlsafe(32)`) |
+| `created_at` / `expires_at` | DateTime (tz) | TTL de 10 minutos |
+| `used_at` | DateTime (tz), nullable | Consumo atómico (compare-and-set); invalidada tras cambiar la contraseña |
+
+Head actual de Alembic: **`c7f3a9d21b64`** (`password_reset_tokens.attempts` + tabla `password_reset_authorizations` del flujo por código).
+
 **Relaciones:**
 - `Role` 1:N `User`
 - `User` 1:N `Review`

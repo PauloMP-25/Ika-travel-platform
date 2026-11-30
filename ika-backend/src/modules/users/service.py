@@ -1,8 +1,6 @@
 """Lógica de negocio del módulo `users` (registro, login y perfil)."""
 
-import hashlib
 import logging
-import secrets
 from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
 
@@ -12,26 +10,32 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core import security
 from src.core.config import configuracion
-from src.core.rate_limit import limit_by_key
+from src.core.rate_limit import establecer_cooldown, limit_by_key
 from src.modules.users import repository
 from src.modules.users.auth_strategies import ESTRATEGIAS_SOCIALES
 from src.modules.users.auth_strategies.base import IdentidadSocial
 from src.modules.users.email import (
     Correo,
     EmailSender,
-    construir_enlace_reset,
     contenido_plantilla,
 )
 from src.modules.users.exceptions import (
+    AutorizacionRecuperacionInvalidaException,
+    CodigoRecuperacionInvalidoException,
     ConsentimientoRequeridoException,
     EmailSocialNoVerificadoException,
     InactiveUserException,
     InvalidCredentialsException,
     ProveedorSocialNoSoportadoException,
-    ResetTokenInvalidoException,
     UserAlreadyExistsException,
 )
-from src.modules.users.models import AuthProvider, PasswordResetToken, User, UserRole
+from src.modules.users.models import (
+    AuthProvider,
+    PasswordResetAuthorization,
+    PasswordResetToken,
+    User,
+    UserRole,
+)
 from src.modules.users.schemas import (
     ForgotPasswordRequest,
     GoogleLoginRequest,
@@ -41,19 +45,31 @@ from src.modules.users.schemas import (
     UserCreate,
     UserLogin,
     UserUpdate,
+    VerifyCodeRequest,
 )
 
 logger = logging.getLogger(__name__)
 
 
+def normalizar_correo(correo: str) -> str:
+    """Normalización única y consistente del correo (registro, login y
+    recuperación): sin espacios y en minúsculas.
+
+    Google ya normaliza igual (`GoogleAuthStrategy`), de modo que todas las
+    rutas consultan la base de datos con la misma forma canónica.
+    """
+    return correo.strip().lower()
+
+
 async def register_user(db: AsyncSession, data: UserCreate) -> User:
     """Crea una cuenta nueva con contraseña (valida email único)."""
-    existing = await repository.get_user_by_email(db, data.email)
+    correo = normalizar_correo(data.email)
+    existing = await repository.get_user_by_email(db, correo)
     if existing is not None:
         raise UserAlreadyExistsException(data.email)
 
     user = User(
-        email=data.email,
+        email=correo,
         password_hash=security.hash_password(data.password),
         full_name=data.full_name,
         phone=data.phone,
@@ -76,7 +92,7 @@ async def authenticate_user(
     db: AsyncSession, email: str, password: str
 ) -> User:
     """Valida credenciales por email/contraseña y devuelve el usuario."""
-    user = await repository.get_user_by_email(db, email)
+    user = await repository.get_user_by_email(db, normalizar_correo(email))
     if user is None:
         raise InvalidCredentialsException()
 
@@ -268,86 +284,201 @@ async def solicitar_recuperacion(
     sender: EmailSender,
     redis_client: Redis | None = None,
 ) -> None:
-    """RF-03: procesa `POST /auth/password/forgot`.
+    """RF-03 v2: procesa `POST /auth/password/forgot` (pasos 1-9).
 
-    Termina **siempre** sin excepción para que el endpoint responda 202 con
-    el mismo mensaje exista o no el correo, esté la cuenta inactiva o sea
-    creada exclusivamente con Google.
+    1. Normaliza el correo (minúsculas y sin espacios).
+    2. Rate limit por correo (3/hora) y cooldown (60 s) en Redis.
+    3. Consulta el usuario; si no existe/inactivo responde **igual** (202).
+    4. Genera un código seguro de 6 dígitos (`secrets.randbelow`).
+    5. Guarda **solo** el HMAC-SHA256 con pepper (jamás el código en claro).
+    6. Expiración de 10 minutos.
+    7. Invalida los códigos anteriores y las autorizaciones activas
+       (misma transacción: siempre queda un solo código activo).
+    8. Envía el correo (el fallo de SMTP no cambia la respuesta 202).
+
+    Termina **siempre** sin excepción (salvo rate limit) para que el
+    endpoint responda 202 con el mismo mensaje en todos los casos.
     """
-    # Límite por correo: 3 solicitudes cada hora. La clave vive solo en Redis.
+    correo = normalizar_correo(data.email)
+
     if redis_client is not None:
+        # Límite por correo: 3 solicitudes cada hora. Clave solo en Redis.
         await limit_by_key(
             redis_client,
             "password_reset_email",
-            data.email.lower(),
+            correo,
             configuracion.PASSWORD_RESET_MAX_POR_CORREO,
             configuracion.PASSWORD_RESET_VENTANA_CORREO_SEGUNDOS,
         )
+        # Cooldown: dentro de los 60 s no se emite otro código, pero la
+        # respuesta pública sigue siendo la misma (no revela nada).
+        en_cooldown = not await establecer_cooldown(
+            redis_client,
+            "password_reset_cooldown",
+            correo,
+            configuracion.PASSWORD_RESET_COOLDOWN_SEGUNDOS,
+        )
+        if en_cooldown:
+            logger.info(
+                "Solicitud de recuperación dentro del cooldown (sin efecto)"
+            )
+            return
 
-    usuario = await repository.get_user_by_email(db, data.email)
+    usuario = await repository.get_user_by_email(db, correo)
 
     if usuario is None or not usuario.is_active:
-        # Correo inexistente o cuenta inactiva: sin token, sin correo, mismo 202.
+        # Correo inexistente o cuenta inactiva: sin código, sin correo, mismo 202.
         logger.info("Solicitud de recuperación sin efecto (cuenta no elegible)")
         return
 
     if not admite_password_local(usuario):
         # Cuenta creada exclusivamente con Google: se avisa para que entre con
-        # Google. No se crea token ni se establece contraseña. Mismo 202.
+        # Google. No se crea código ni se establece contraseña. Mismo 202.
         asunto, cuerpo = contenido_plantilla("google", usuario.preferred_language)
         await _enviar_correo(
             sender, Correo(destino=usuario.email, asunto=asunto, cuerpo=cuerpo)
         )
         return
 
-    token_claro = secrets.token_urlsafe(32)
+    codigo_claro = security.generar_codigo_reset(
+        configuracion.PASSWORD_RESET_CODE_LENGTH
+    )
     ahora = datetime.now(timezone.utc)
     registro = PasswordResetToken(
         user_id=usuario.id,
-        token_hash=security.hash_token_reset(token_claro),
+        token_hash=security.hash_codigo_reset(codigo_claro),
         created_at=ahora,
         expires_at=ahora
-        + timedelta(minutes=configuracion.PASSWORD_RESET_TOKEN_TTL_MINUTES),
+        + timedelta(minutes=configuracion.PASSWORD_RESET_CODE_TTL_MINUTES),
+        attempts=0,
     )
 
-    # Misma transacción: se invalidan los tokens anteriores y se guarda el nuevo.
-    await repository.invalidate_active_tokens(db, usuario.id)
+    # Una sola transacción: bloqueo del usuario (serializa solicitudes
+    # concurrentes del mismo correo), invalidación de códigos y
+    # autorizaciones previos e inserción del nuevo código (poste de un
+    # solo código activo por usuario).
+    await repository.bloquear_usuario_para_recuperacion(db, usuario.id)
+    await repository.invalidate_active_codes(db, usuario.id, ahora)
+    await repository.invalidate_active_authorizations(db, usuario.id, ahora)
     repository.add_password_reset_token(db, registro)
     await db.commit()
 
-    enlace = construir_enlace_reset(token_claro)
     asunto, cuerpo = contenido_plantilla("reset", usuario.preferred_language)
     await _enviar_correo(
         sender,
         Correo(
             destino=usuario.email,
             asunto=asunto,
-            cuerpo=cuerpo.format(enlace=enlace),
+            cuerpo=cuerpo.format(
+                codigo=codigo_claro,
+                minutos=configuracion.PASSWORD_RESET_CODE_TTL_MINUTES,
+                intentos=configuracion.PASSWORD_RESET_MAX_ATTEMPTS,
+            ),
         ),
     )
+
+
+async def verificar_codigo(
+    db: AsyncSession,
+    data: VerifyCodeRequest,
+    *,
+    redis_client: Redis | None = None,
+) -> str:
+    """RF-03 v2: procesa `POST /auth/password/verify-code` (pasos 10-12).
+
+    10. Valida el código contra su HMAC (comparación en tiempo constante),
+        la expiración (10 min) y el máximo de 3 intentos fallidos, cuyo
+        incremento es **atómico** (compare-and-set en PostgreSQL).
+    11. Marca el código como usado (CAS: un solo uso, incluso con peticiones
+        simultáneas).
+    12. Emite una autorización temporal opaca (`secrets.token_urlsafe(32)`,
+        guardada solo como HMAC, 10 minutos, un solo uso) y la devuelve en
+        claro **solo** en esta respuesta.
+
+    Todos los errores comparten un único detalle genérico: no revela si el
+    correo no existe, si el código es incorrecto, si pertenece a otro usuario
+    o si el código anterior fue invalidado.
+    """
+    correo = normalizar_correo(data.email)
+    ahora = datetime.now(timezone.utc)
+    max_intentos = configuracion.PASSWORD_RESET_MAX_ATTEMPTS
+
+    usuario = await repository.get_user_by_email(db, correo)
+    if (
+        usuario is None
+        or not usuario.is_active
+        or not admite_password_local(usuario)
+    ):
+        raise CodigoRecuperacionInvalidoException()
+
+    # Mismo orden de bloqueos que `forgot` (fila del usuario → códigos →
+    # autorizaciones): las operaciones concurrentes de un mismo correo se
+    # serializan y no pueden producir deadlocks.
+    await repository.bloquear_usuario_para_recuperacion(db, usuario.id)
+
+    registro = await repository.get_active_reset_code(db, usuario.id, ahora)
+    if registro is None:
+        # Sin código activo/vigente (expirado, usado o invalidado): mismo error.
+        raise CodigoRecuperacionInvalidoException()
+
+    if not security.verificar_codigo_reset(data.code, registro.token_hash):
+        # Intento fallido: incremento atómico (nunca supera el máximo).
+        intentos = await repository.incrementar_intento_fallido(
+            db, registro.id, ahora, max_intentos
+        )
+        if intentos is not None and intentos >= max_intentos:
+            # Tercer fallo: se invalida el código (CAS; idempotente).
+            await repository.bloquear_codigo_agotado(
+                db, registro.id, ahora, max_intentos
+            )
+        await db.commit()
+        raise CodigoRecuperacionInvalidoException()
+
+    # Paso 11: código correcto → un solo uso (CAS). Si otra petición
+    # simultánea lo consumió primero, rowcount == 0 → mismo error genérico.
+    if not await repository.consumir_codigo(db, registro.id, ahora, max_intentos):
+        await db.rollback()
+        raise CodigoRecuperacionInvalidoException()
+
+    # Paso 12: autorización temporal opaca (solo su HMAC se persiste).
+    autorizacion_claro = security.generar_autorizacion_reset()
+    repository.add_password_reset_authorization(
+        db,
+        PasswordResetAuthorization(
+            user_id=usuario.id,
+            code_id=registro.id,
+            token_hash=security.hash_codigo_reset(autorizacion_claro),
+            created_at=ahora,
+            expires_at=ahora
+            + timedelta(minutes=configuracion.PASSWORD_RESET_AUTH_TTL_MINUTES),
+        ),
+    )
+    # Código consumido + autorización creada en la MISMA transacción.
+    await db.commit()
+    return autorizacion_claro
 
 
 async def restablecer_password(
     db: AsyncSession, data: ResetPasswordRequest
 ) -> None:
-    """RF-03: procesa `POST /auth/password/reset`.
+    """RF-03 v2: procesa `POST /auth/password/reset` (pasos 13-15).
 
-    Un token inválido, vencido, usado o invalidado lanza **siempre** el mismo
-    error genérico (`RESET_TOKEN_INVALIDO`, HTTP 400) y nunca se devuelve el
-    token en la respuesta.
+    13. Solo la autorización temporal válida permite el cambio; se consume
+        con un compare-and-set (un solo uso, aun con peticiones simultáneas).
+    14. Hashea la contraseña nueva (bcrypt) y fija `password_changed_at`
+        (invalida todos los JWT anteriores).
+    15. Invalida la autorización usada, los códigos restantes y las
+        autorizaciones pendientes del usuario: todo en UNA transacción.
+
+    Un error de validación o de base de datos lanza excepción y la sesión
+    hace rollback (la autorización no queda consumida a medias).
     """
-    registro = await repository.get_password_reset_token_by_hash(
-        db, security.hash_token_reset(data.token)
-    )
     ahora = datetime.now(timezone.utc)
-
-    if registro is None or registro.used_at is not None:
-        raise ResetTokenInvalidoException()
-    if (
-        security.segundos_enteros(registro.expires_at)
-        <= security.segundos_enteros(ahora)
-    ):
-        raise ResetTokenInvalidoException()
+    registro = await repository.get_authorization_by_hash(
+        db, security.hash_codigo_reset(data.authorization)
+    )
+    if registro is None:
+        raise AutorizacionRecuperacionInvalidaException()
 
     usuario = await repository.get_user_by_id(db, registro.user_id)
     if (
@@ -355,16 +486,21 @@ async def restablecer_password(
         or not usuario.is_active
         or not admite_password_local(usuario)
     ):
-        raise ResetTokenInvalidoException()
+        raise AutorizacionRecuperacionInvalidaException()
 
-    # Compare-and-set: ante dos peticiones simultáneas con el mismo token,
-    # solo una obtiene `rowcount == 1` y restablece la contraseña.
-    if not await repository.mark_token_used(db, registro.id):
-        raise ResetTokenInvalidoException()
+    # Serializa con `forgot` y `verify-code` del mismo usuario (mismo orden
+    # de bloqueos: fila del usuario → autorizaciones → códigos).
+    await repository.bloquear_usuario_para_recuperacion(db, usuario.id)
+
+    # Compare-and-set: ante dos `/reset` simultáneos con la misma
+    # autorización, solo uno obtiene `rowcount == 1`.
+    if not await repository.consumir_autorizacion(db, registro.id, ahora):
+        raise AutorizacionRecuperacionInvalidaException()
 
     usuario.password_hash = security.hash_password(data.new_password)
     usuario.password_changed_at = ahora
     db.add(usuario)
-    # El cambio deja sin efecto cualquier otro token activo del usuario.
-    await repository.invalidate_active_tokens(db, usuario.id)
+    # El cambio deja sin efecto códigos y autorizaciones restantes.
+    await repository.invalidate_active_codes(db, usuario.id, ahora)
+    await repository.invalidate_active_authorizations(db, usuario.id, ahora)
     await db.commit()

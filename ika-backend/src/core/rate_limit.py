@@ -40,6 +40,32 @@ async def limit_by_key(
         raise RateLimitExceededException(window_seconds)
 
 
+async def establecer_cooldown(
+    redis_client: Redis,
+    scope: str,
+    clave: str,
+    cooldown_seconds: int,
+) -> bool:
+    """Marca un cooldown (ventana fría) para `clave`; devuelve `True` si la
+    solicitud **pasa** (primera petición o cooldown vencido).
+
+    Usa `SET ... NX EX` atómico: si la clave ya existe, otro proceso pidió
+    hace menos de `cooldown_seconds` y esta petición debe saltarse (sin
+    generar código nuevo ni enviar correo), manteniendo la misma respuesta
+    genérica. Como `limit_by_key`, **falla abierto**: si Redis no está
+    disponible se permite la petición y se registra una advertencia.
+    """
+    key = f"cooldown:{scope}:{clave}"
+    try:
+        creado = await redis_client.set(key, 1, ex=cooldown_seconds, nx=True)
+        return bool(creado)
+    except (RedisError, OSError):
+        logger.warning(
+            "Redis no disponible: cooldown omitido para %s", scope, exc_info=True
+        )
+        return True
+
+
 def limit_requests(
     scope: str, maximum: int, window_seconds: int
 ) -> Callable[..., Awaitable[None]]:

@@ -66,15 +66,33 @@ class ForgotPasswordRequest(BaseModel):
     """Payload de `POST /auth/password/forgot` (RF-03).
 
     Solo se pide el correo: la respuesta es idéntica exista o no la cuenta.
+    El correo se normaliza (minúsculas y sin espacios) en el servicio antes
+    de tocar la base de datos.
     """
 
     email: EmailStr
 
 
-class ResetPasswordRequest(BaseModel):
-    """Payload de `POST /auth/password/reset` (RF-03)."""
+class VerifyCodeRequest(BaseModel):
+    """Payload de `POST /auth/password/verify-code` (RF-03 v2).
 
-    token: str = Field(min_length=10, max_length=512)
+    `code` va **como string**: el código puede empezar por ceros
+    (p. ej. `"003821"`), de modo que un entero lo destruiría.
+    """
+
+    email: EmailStr
+    code: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+
+
+class ResetPasswordRequest(BaseModel):
+    """Payload de `POST /auth/password/reset` (RF-03 v2).
+
+    Solo la autorización temporal (emitida por `verify-code`) permite
+    cambiar la contraseña. Misma política de contraseña que el registro
+    (8 a 128 caracteres).
+    """
+
+    authorization: str = Field(min_length=20, max_length=512)
     new_password: str = Field(min_length=8, max_length=128)
 
 

@@ -80,3 +80,18 @@ limit_password_reset_ip = limit_requests(
     maximum=configuracion.PASSWORD_RESET_MAX_POR_IP,
     window_seconds=configuracion.PASSWORD_RESET_VENTANA_IP_SEGUNDOS,
 )
+
+# RF-03 v2: límites de verificación de código y de cambio de contraseña.
+# Protegen el brute force del código (3 intentos locales + límite global por
+# IP) y del endpoint `reset`. La IP solo vive en Redis.
+limit_password_reset_verify_ip = limit_requests(
+    scope="password_reset_verify_ip",
+    maximum=configuracion.PASSWORD_RESET_VERIFY_MAX_POR_IP,
+    window_seconds=configuracion.PASSWORD_RESET_VENTANA_IP_SEGUNDOS,
+)
+
+limit_password_reset_reset_ip = limit_requests(
+    scope="password_reset_reset_ip",
+    maximum=configuracion.PASSWORD_RESET_RESET_MAX_POR_IP,
+    window_seconds=configuracion.PASSWORD_RESET_VENTANA_IP_SEGUNDOS,
+)

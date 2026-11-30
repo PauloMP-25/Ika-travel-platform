@@ -275,6 +275,95 @@ Suite completa → **236 passed, 0 failed** (1 deseccionado: test `live` de la s
 
 ---
 
+## Etapa 5 (RF-03 v2): flujo por código de 6 dígitos
+
+Reemplazo completo del flujo por enlace. El enlace (`construir_enlace_reset`,
+`PASSWORD_RESET_URL_TEMPLATE`, `PASSWORD_RESET_TOKEN_TTL_MINUTES`) queda
+**obsoleto y eliminado**.
+
+### Endpoints
+
+| Método y ruta | Éxito | Fallo |
+|---|---|---|
+| `POST /api/v1/auth/password/forgot` | **202** `{"detail": "<mensaje genérico>"}` siempre | 422 payload / 429 rate limit |
+| `POST /api/v1/auth/password/verify-code` | **200** `{"authorization": "<opaca>", "expires_in": 600}` | **400** `{"detail": "El código es inválido, ha expirado o ya no está disponible", "codigo": "CODIGO_INVALIDO"}` |
+| `POST /api/v1/auth/password/reset` | **200** `{"detail": "Tu contraseña ha sido restablecida correctamente."}` | **400** `{"detail": "…", "codigo": "AUTORIZACION_INVALIDA"}` |
+
+- `verify-code` recibe `{"email": "…", "code": "003821"}` con el código como
+  **string** (se valida con longitud 6 y patrón `^\d{6}$`; un entero da 422).
+- No hay `/resend`: se reutiliza `/forgot` (con cooldown de 60 s).
+
+### Flujo de 15 pasos
+
+1. Normalizar el correo (`strip` + minúsculas + validación).
+2. Buscar el usuario.
+3. Responder **siempre** el mismo 202 (existente, inexistente, inactiva o
+   solo-Google → no se emite código; a Google-only se le avisa sin código).
+4. Generar 6 dígitos con `secrets.randbelow(10**6)` + zero-padding.
+5. Guardar **solo** el HMAC-SHA256 (HMAC del código con `PASSWORD_RESET_PEPPER`).
+6. TTL de 10 minutos.
+7. Máximo 3 intentos fallidos; incremento atómico.
+8. El tercer intento bloquea el código de forma atómica (CAS).
+9. Una solicitud nueva invalida códigos y autorizaciones anteriores.
+10. Enviar el correo con el código (plantilla `{codigo}`/`{minutos}`/`{intentos}`).
+11. Validar el código: `hmac.compare_digest` sobre el hash.
+12. Marcar el código como usado (un solo uso).
+13. Emitir la autorización temporal: `secrets.token_urlsafe(32)`, guardada
+    solo como hash, TTL 10 min, un solo uso.
+14. Cambiar la contraseña **solo** con autorización válida → bcrypt +
+    `password_changed_at` (invalida los JWT antiguos por `iat`).
+15. Invalidar la autorización al terminar.
+
+### Atomicidad y concurrencia
+
+- **Compare-and-set** (`UPDATE … WHERE` con condiciones + `rowcount`) para:
+  incrementar intentos, bloquear al tercer fallo, consumir el código y
+  consumir la autorización. Ante dos peticiones simultáneas, solo una obtiene
+  `rowcount == 1`.
+- **Bloqueo de fila de usuario** (`SELECT … FOR UPDATE`,
+  `bloquear_usuario_para_recuperacion`) en `forgot`, `verify-code` y `reset`,
+  siempre en el mismo orden (usuario → códigos → autorizaciones): serializa
+  las operaciones del mismo correo y evita deadlocks; garantiza un único
+  código activo por usuario.
+- Cooldown con Redis `SET NX EX` (falla abierto si Redis no está); el rate
+  limit corre **antes** del cooldown para que los contadores siempre suban.
+
+### Variables de entorno (solo placeholders en los `.example`)
+
+`PASSWORD_RESET_PEPPER` (obligatoria; sin ella el backend no arranca),
+`PASSWORD_RESET_CODE_LENGTH`, `PASSWORD_RESET_CODE_TTL_MINUTES`,
+`PASSWORD_RESET_AUTH_TTL_MINUTES`, `PASSWORD_RESET_MAX_ATTEMPTS`,
+`PASSWORD_RESET_COOLDOWN_SEGUNDOS`, `PASSWORD_RESET_MAX_POR_IP`,
+`PASSWORD_RESET_VENTANA_IP_SEGUNDOS`, `PASSWORD_RESET_MAX_POR_CORREO`,
+`PASSWORD_RESET_VENTANA_CORREO_SEGUNDOS`, `PASSWORD_RESET_VERIFY_MAX_POR_IP`,
+`PASSWORD_RESET_RESET_MAX_POR_IP`.
+
+### Migración `c7f3a9d21b64`
+
+- `upgrade`: `ALTER TABLE password_reset_tokens ADD COLUMN attempts`
+  (`NOT NULL DEFAULT 0`), `CREATE TABLE password_reset_authorizations` y
+  `UPDATE password_reset_tokens SET used_at = NOW() …` para invalidar los
+  códigos del flujo antiguo (**sin borrar nunca filas**).
+- `downgrade`: elimina la tabla nueva y la columna `attempts`; no toca tablas
+  ajenas ni borra usuarios. Reversible y verificada con SQL en modo offline
+  (`alembic --sql`), sin tocar ninguna base de datos.
+
+### Pruebas
+
+`tests/modules/test_password_reset.py` + `tests/modules/test_migrations.py`
+→ **96 passed**. Suite completa del backend → **311 passed, 1 deselected,
+0 failed** (baseline antes de la etapa: 270 passed / 3 failed preexistentes,
+los 3 resueltos por esta etapa: head de Alembic, fake de `estilo` y rango de
+migración).
+
+Restricciones cumplidas: mocks de correo (`inyectar_email_sender` /
+`MockEmailSender`), `FakeRedis` en lugar de Redis real, **sin `sleep`** para
+las pruebas de expiración (se fija `expires_at` o se usa `forzar_expiracion`),
+solo la BD de pruebas local `ika_travel_test` y **ninguna migración ejecutada
+sobre ninguna base de datos**.
+
+---
+
 ## Registro de cambios
 
 | Fecha | Etapa | Detalle |
@@ -285,3 +374,4 @@ Suite completa → **236 passed, 0 failed** (1 deseccionado: test `live` de la s
 | 2026-11-11 | — | Reparación del esquema obsoleto de `ika_travel_test` (67 errores → 0) |
 | 2026-11-11 | 3 | Endpoints `forgot`/`reset`, rate limit por IP y por correo, tokens de un solo uso, invalidación de JWT por `iat`, cuentas Google + 15 pruebas |
 | 2026-11-11 | 4 | Batería final: 13 pruebas (logs del flujo, idioma ES/EN fin a fin, enlace desde variable con `Host` hostil, 422, fallo SMTP → 202, `password_changed_at`, IP ausente de PG, migración sin tablas ajenas); suite completa 236 passed |
+| 2026-11-28 | 5 (v2) | Flujo por código de 6 dígitos: 3 endpoints, tabla `password_reset_authorizations`, `attempts` con bloqueo atómico al 3.er fallo, bloqueo de fila de usuario, cooldown, plantillas con `{codigo}`, migración reversible `c7f3a9d21b64`, suite reescrita (96 passed) y completa en **311 passed / 0 failed** |

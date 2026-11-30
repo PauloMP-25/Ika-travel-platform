@@ -10,6 +10,7 @@ from sqlalchemy import (
     Enum,
     ForeignKey,
     Index,
+    Integer,
     JSON,
     String,
     UniqueConstraint,
@@ -161,12 +162,19 @@ class User(Base):
 
 
 class PasswordResetToken(Base):
-    """Token de recuperación de contraseña (RF-03).
+    """Código de recuperación de contraseña (RF-03 v2: código de 6 dígitos).
 
-    En PostgreSQL **solo** se guarda el hash SHA-256 (`token_hash`) del token:
-    nunca el valor en claro. Un usuario puede tener varios tokens históricos,
-    pero solo el más reciente queda activo (los anteriores se invalidan al
-    emitir uno nuevo).
+    En PostgreSQL **solo** se guarda el HMAC-SHA256 (`token_hash`, con pepper
+    del servidor) del código: nunca el valor en claro. Un usuario puede tener
+    varios códigos históricos, pero solo el más reciente queda activo (los
+    anteriores se invalidan al emitir uno nuevo).
+
+    `attempts` cuenta los fallos de verificación del código vigente: al
+    alcanzar el máximo (3) se invalida el código fijando `used_at`.
+    `used_at` se marca tanto al usarse (verify correcto) como al invalidarse
+    (nueva solicitud, agotamiento de intentos o cambio de contraseña): no
+    existe columna de estado y la respuesta de error es genérica en todos
+    los casos.
     """
 
     __tablename__ = "password_reset_tokens"
@@ -183,7 +191,7 @@ class PasswordResetToken(Base):
         ForeignKey("users.id", ondelete="CASCADE"),
         nullable=False,
     )
-    # SHA-256 en hexadecimal: exactamente 64 caracteres, único y no nulo.
+    # HMAC-SHA256 (con pepper) en hexadecimal: 64 caracteres, único y no nulo.
     token_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
@@ -191,7 +199,70 @@ class PasswordResetToken(Base):
     expires_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False
     )
-    # Se marca al usarse **y** al invalidarse por una solicitud posterior.
+    # Se marca al usarse **y** al invalidarse por agotar intentos o por una
+    # solicitud posterior.
     used_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
+    )
+    # Intentos fallidos de verificación (0..3); el incremento es atómico.
+    attempts: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
+
+    # Autorizaciones temporales emitidas al validar este código.
+    autorizaciones: Mapped[list["PasswordResetAuthorization"]] = relationship(
+        "PasswordResetAuthorization", back_populates="codigo"
+    )
+
+
+class PasswordResetAuthorization(Base):
+    """Autorización temporal para cambiar la contraseña (RF-03 v2).
+
+    Se emite **solo** cuando la verificación del código es correcta y es el
+    único elemento aceptado por `POST /auth/password/reset`.
+
+    - Solo se persiste el HMAC-SHA256 (`token_hash`, con pepper).
+    - Un solo uso (`used_at` vía compare-and-set) y expiración configurable
+      (10 minutos).
+    - Se invalida al cambiar la contraseña, al agotarse su uso y cuando se
+      inicia un proceso de recuperación nuevo.
+    """
+
+    __tablename__ = "password_reset_authorizations"
+    __table_args__ = (
+        UniqueConstraint(
+            "token_hash", name="uq_password_reset_authorizations_token_hash"
+        ),
+        Index("ix_password_reset_authorizations_user_id", "user_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(
+        Uuid,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    # Código que fue validado para emitirla. `SET NULL` porque el seed y la
+    # limpieza de códigos pueden borrar la fila del código sin cascada.
+    code_id: Mapped[UUID | None] = mapped_column(
+        Uuid,
+        ForeignKey("password_reset_tokens.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    # HMAC-SHA256 (con pepper) en hexadecimal: 64 caracteres, único y no nulo.
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    # NULL = autorización activa; con valor = usada o invalidada.
+    used_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    user: Mapped["User"] = relationship("User")
+    codigo: Mapped[PasswordResetToken | None] = relationship(
+        "PasswordResetToken", back_populates="autorizaciones"
     )
