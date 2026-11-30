@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+import time
+
 from src.modules.users.email import Correo, EmailSender
 
 
@@ -56,13 +58,37 @@ class _PipelineFalso:
 
 
 class FakeRedis:
-    """Redis falso que solo mantiene contadores por clave (con TTL simulado)."""
+    """Redis falso: contadores por clave (ventana fija) y claves SET NX EX.
+
+    - `pipeline()` → contador incremental (`limit_by_key`).
+    - `set(..., nx=True)` → cooldown (`establecer_cooldown`): solo la
+      primera llamada dentro de la ventana devuelve `True`.
+    """
 
     def __init__(self) -> None:
         self.conteos: dict[str, int] = {}
+        self.claves: dict[str, float] = {}  # clave -> expiración (monotonic)
+        self._reloj = time.monotonic
 
     def pipeline(self, transaction: bool = True) -> _PipelineFalso:
         return _PipelineFalso(self)
 
     def contar(self, clave: str) -> int:
         return self.conteos.get(clave, 0)
+
+    async def set(self, key, value, ex=None, nx=False) -> bool:
+        """Simula `SET key value [EX s] [NX]`; devuelve True si se creó."""
+        ahora = self._reloj()
+        expiracion = self.claves.get(key)
+        if expiracion is not None and expiracion <= ahora:
+            del self.claves[key]
+            expiracion = None
+        if nx and expiracion is not None:
+            return False
+        self.claves[key] = ahora + (ex if ex else 0)
+        return True
+
+    def forzar_expiracion(self, clave: str) -> None:
+        """Hace que una clave de cooldown haya vencido (sin usar sleep)."""
+        if clave in self.claves:
+            self.claves[clave] = self._reloj() - 1

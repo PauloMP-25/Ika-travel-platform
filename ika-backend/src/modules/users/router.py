@@ -8,11 +8,14 @@ toda la lógica de negocio vive en `service.py`.
 from fastapi import APIRouter, Depends, status
 from redis.asyncio import Redis
 
+from src.core.config import configuracion
 from src.modules.users import service
 from src.modules.users.dependencies import (
     CurrentUser,
     DbSession,
     limit_password_reset_ip,
+    limit_password_reset_reset_ip,
+    limit_password_reset_verify_ip,
 )
 from src.modules.users.email import EmailSender, obtener_email_sender
 from src.modules.users.schemas import (
@@ -26,6 +29,7 @@ from src.modules.users.schemas import (
     UserLogin,
     UserResponse,
     UserUpdate,
+    VerifyCodeRequest,
 )
 from src.redis_client import obtener_cliente_redis
 
@@ -70,11 +74,13 @@ async def forgot_password(
     sender: EmailSender = Depends(obtener_email_sender),
     redis_client: Redis = Depends(obtener_cliente_redis),
 ) -> dict[str, str]:
-    """Solicita el enlace de recuperación (RF-03).
+    """Solicita el código de recuperación (RF-03 v2).
 
     Devuelve **siempre 202** con el mismo mensaje exista o no el correo, esté
     la cuenta inactiva o sea creada exclusivamente con Google: la respuesta
-    no permite enumerar usuarios.
+    no permite enumerar usuarios. Genera un código de 6 dígitos (10 minutos,
+    3 intentos) y lo envía por correo; reenviar es repetir esta misma
+    petición (con cooldown de 60 s y límite de 3/hora).
     """
     await service.solicitar_recuperacion(
         db, data, sender=sender, redis_client=redis_client
@@ -83,14 +89,45 @@ async def forgot_password(
 
 
 @users_router.post(
+    "/auth/password/verify-code",
+    tags=["auth"],
+    # RF-03 v2: 10 intentos de verificación por IP cada 15 minutos.
+    dependencies=[Depends(limit_password_reset_verify_ip)],
+)
+async def verify_code(
+    data: VerifyCodeRequest,
+    db: DbSession,
+) -> dict[str, str | int]:
+    """Valida el código de 6 dígitos y emite la autorización temporal.
+
+    Éxito → **200** con `{"authorization": "<opaca>", "expires_in": 600}`:
+    la autorización es opaca (no contiene el id del usuario ni ningún dato
+    interno) y solo se devuelve **una vez**, en esta respuesta.
+
+    Cualquier fallo (correo inexistente, código incorrecto, expirado, de
+    otro usuario, agotado en 3 intentos o ya usado) → **400** con el mismo
+    detalle genérico `CODIGO_INVALIDO`.
+    """
+    autorizacion = await service.verificar_codigo(db, data)
+    return {
+        "authorization": autorizacion,
+        "expires_in": configuracion.PASSWORD_RESET_AUTH_TTL_MINUTES * 60,
+    }
+
+
+@users_router.post(
     "/auth/password/reset",
     tags=["auth"],
+    # RF-03 v2: 10 cambios de contraseña por IP cada 15 minutos.
+    dependencies=[Depends(limit_password_reset_reset_ip)],
 )
 async def reset_password(data: ResetPasswordRequest, db: DbSession) -> dict[str, str]:
-    """Establece la contraseña nueva con el token del enlace (RF-03).
+    """Establece la contraseña nueva con la autorización temporal (RF-03 v2).
 
-    Un token inválido, vencido, usado o invalidado responde 400 con
-    `RESET_TOKEN_INVALIDO`. El token nunca aparece en la respuesta.
+    Un paso más en la cadena de seguridad: **solo** quien validó el código
+    recibe la autorización, y esta sirve una única vez (10 minutos).
+    Cualquier fallo responde 400 con `AUTORIZACION_INVALIDA` y la
+    autorización nunca aparece en la respuesta.
     """
     await service.restablecer_password(db, data)
     return {"detail": "Tu contraseña ha sido restablecida correctamente."}

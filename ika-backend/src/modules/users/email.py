@@ -57,7 +57,7 @@ class EmailSender(ABC):
 # Validación de la configuración (al iniciar el sender)
 # ----------------------------------------------------------------------
 def validar_configuracion_email(cfg: Configuracion) -> None:
-    """Valida la configuración SMTP y la plantilla del enlace.
+    """Valida la configuración SMTP del envío de códigos.
 
     Lanza `ConfiguracionEmailInvalida` con los **nombres** de las variables
     que falten o sean inválidas (nunca sus valores).
@@ -76,8 +76,6 @@ def validar_configuracion_email(cfg: Configuracion) -> None:
         faltantes.append("SMTP_FROM")
     if not cfg.SMTP_STARTTLS:
         faltantes.append("SMTP_STARTTLS")
-    if "{token}" not in str(cfg.PASSWORD_RESET_URL_TEMPLATE):
-        faltantes.append("PASSWORD_RESET_URL_TEMPLATE({token})")
 
     if faltantes:
         raise ConfiguracionEmailInvalida(
@@ -98,12 +96,14 @@ _PLANTILLAS: dict[str, dict[str, tuple[str, str]]] = {
                 "\n"
                 "Recibimos una solicitud para restablecer tu contraseña de "
                 "Ika Travel.\n"
-                "Abre este enlace en la aplicación para elegir una nueva:\n"
+                "Tu código de verificación es:\n"
                 "\n"
-                "{enlace}\n"
+                "{codigo}\n"
                 "\n"
-                "El enlace caduca en 30 minutos y solo puede usarse una vez.\n"
-                "Si no fuiste tú, ignora este mensaje: tu contraseña no cambiará.\n"
+                "Caduca en {minutos} minutos y solo puede usarse una vez. "
+                "Tienes un máximo de {intentos} intentos.\n"
+                "Si no fuiste tú, ignora este mensaje: tu contraseña no "
+                "cambiará.\n"
                 "\n"
                 "El equipo de Ika Travel\n"
             ),
@@ -128,11 +128,12 @@ _PLANTILLAS: dict[str, dict[str, tuple[str, str]]] = {
                 "Hello,\n"
                 "\n"
                 "We received a request to reset your Ika Travel password.\n"
-                "Open this link in the app to choose a new one:\n"
+                "Your verification code is:\n"
                 "\n"
-                "{enlace}\n"
+                "{codigo}\n"
                 "\n"
-                "The link expires in 30 minutes and can only be used once.\n"
+                "It expires in {minutos} minutes and can only be used once. "
+                "You have at most {intentos} attempts.\n"
                 "If this wasn't you, ignore this message: your password won't "
                 "change.\n"
                 "\n"
@@ -159,18 +160,6 @@ def contenido_plantilla(clave: str, idioma: str | None) -> tuple[str, str]:
     """Devuelve `(asunto, cuerpo)` de una plantilla; usa `es` si el idioma no aplica."""
     catalogo = _PLANTILLAS.get(idioma or _IDIOMA_POR_DEFECTO, _PLANTILLAS[_IDIOMA_POR_DEFECTO])
     return catalogo[clave]
-
-
-def construir_enlace_reset(token: str, cfg: Configuracion | None = None) -> str:
-    """Construye el enlace **únicamente** desde `PASSWORD_RESET_URL_TEMPLATE`.
-
-    No recibe ni usa la cabecera `Host` de la petición.
-    """
-    cfg = cfg if cfg is not None else configuracion
-    plantilla = str(cfg.PASSWORD_RESET_URL_TEMPLATE)
-    if "{token}" not in plantilla:
-        raise ConfiguracionEmailInvalida("PASSWORD_RESET_URL_TEMPLATE({token})")
-    return plantilla.format(token=token)
 
 
 # ----------------------------------------------------------------------

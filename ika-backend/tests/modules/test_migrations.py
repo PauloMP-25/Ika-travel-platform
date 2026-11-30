@@ -27,17 +27,18 @@ def test_hay_un_solo_head_de_alembic() -> None:
 
 
 def test_la_ultima_revision_es_la_de_la_correccion_14() -> None:
-    """La migración Corrección N.º 14 (tabla `roles`) cierra la cadena actual.
+    """La migración más reciente cierra la cadena actual.
 
-    Antes esta prueba fijaba el head de RF-03 (`e5c1a7b93f28`); la cadena
-    avanzó con `b7c9e1f4a2d6` (tabla `roles` + FK `users.role_id`).
+    Historial de heads: `e5c1a7b93f28` (RF-03 enlace) → `b7c9e1f4a2d6`
+    (roles) → `4c8877ef9901` (corrección 14) → `c7f3a9d21b64`
+    (RF-03 v2: código de 6 dígitos + `password_reset_authorizations`).
     """
     config = Config(str(RAIZ_BACKEND / "alembic.ini"))
     scripts = ScriptDirectory.from_config(config)
 
     head = scripts.get_current_head()
 
-    assert head == "3b9988fe5517", (
+    assert head == "c7f3a9d21b64", (
         f"El head cambió ({head}); actualiza este test y documenta la nueva "
         "revisión en docs/modelo_datos.md."
     )

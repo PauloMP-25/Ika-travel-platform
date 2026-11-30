@@ -24,7 +24,43 @@ import src.modules.analytics.models  # noqa: F401
 # Este es el objeto de configuración de Alembic, que provee
 # acceso a los valores dentro del archivo .ini en uso.
 config = context.config
-config.set_main_option("sqlalchemy.url", configuracion.URL_BASE_DATOS)
+
+
+def _url_de_alembic() -> str:
+    """Resuelve la base de datos sobre la que opera Alembic.
+
+    Prioridad:
+    1. `ALEMBIC_DATABASE_URL` — URL explícita (máxima prioridad).
+    2. `ALEMBIC_TARGET=test` — usa `TEST_DATABASE_URL` (base de pruebas
+       `ika_travel_test`); si no estuviera definida, **no** se cae en silencio
+       hacia la base principal: se lanza un error para evitar migraciones
+       sobre el entorno equivocado.
+    3. Por defecto, `URL_BASE_DATOS` (base principal).
+
+    La URL resuelta jamás se imprime ni se registra en los logs.
+    """
+    explicita = os.getenv("ALEMBIC_DATABASE_URL", "").strip()
+    if explicita:
+        return explicita
+
+    destino = os.getenv("ALEMBIC_TARGET", "").strip().lower()
+    if destino in {"test", "pruebas", "testing"}:
+        url_test = configuracion.TEST_DATABASE_URL.strip()
+        if not url_test:
+            raise RuntimeError(
+                "ALEMBIC_TARGET=test pero TEST_DATABASE_URL no está definida. "
+                "Define la variable antes de ejecutar la migración."
+            )
+        return url_test
+    if destino:
+        raise RuntimeError(
+            f"ALEMBIC_TARGET inválido: {destino!r}. Valores admitidos: 'test' o vacío."
+        )
+
+    return configuracion.URL_BASE_DATOS
+
+
+config.set_main_option("sqlalchemy.url", _url_de_alembic())
 
 # Interpretar el archivo de configuración para el registro (logging) de Python.
 if config.config_file_name is not None:

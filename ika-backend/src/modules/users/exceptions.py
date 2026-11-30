@@ -51,16 +51,31 @@ class InactiveUserException(UsersException):
 # ----------------------------------------------------------------------
 # Recuperación de contraseña (RF-03)
 # ----------------------------------------------------------------------
-class ResetTokenInvalidoException(UsersException):
-    """Token de recuperación inválido, vencido, usado o invalidado (HTTP 400).
+class CodigoRecuperacionInvalidoException(UsersException):
+    """Código inválido, expirado, agotado o ya usado (HTTP 400).
 
-    El mismo error genérico sirve para todos los casos: no revela si la
-    cuenta existe ni si el token estaba a punto de caducar.
+    Un **único** error genérico para todos los casos (correo inexistente,
+    código incorrecto, código de otro usuario, código anterior invalidado,
+    intentos agotados): la respuesta no permite adivinar nada.
     """
 
     status_code = 400
-    codigo = "RESET_TOKEN_INVALIDO"
-    default_detail = "El enlace de recuperación no es válido o ha expirado."
+    codigo = "CODIGO_INVALIDO"
+    default_detail = "El código es inválido, ha expirado o ya no está disponible"
+
+
+class AutorizacionRecuperacionInvalidaException(UsersException):
+    """Autorización temporal inválida, expirada o ya usada (HTTP 400).
+
+    Mismo patrón genérico: no distingue entre "no existe", "venció" y
+    "ya se usó" para no facilitar inferencias.
+    """
+
+    status_code = 400
+    codigo = "AUTORIZACION_INVALIDA"
+    default_detail = (
+        "La autorización no es válida, ha expirado o ya no está disponible."
+    )
 
 
 # ----------------------------------------------------------------------

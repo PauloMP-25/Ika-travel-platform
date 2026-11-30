@@ -5,6 +5,9 @@ _ENV_FILE = str(Path(__file__).resolve().parent.parent.parent / ".env")
 
 class Configuracion(BaseSettings):
     URL_BASE_DATOS: str
+    # Base de pruebas (aislada). Solo la consume Alembic con ALEMBIC_TARGET=test;
+    # el backend en sí nunca escribe en ella.
+    TEST_DATABASE_URL: str = ""
 
     # --- Redis y CORS ---
     URL_REDIS: str = "redis://localhost:6379/0"
@@ -74,10 +77,20 @@ class Configuracion(BaseSettings):
     SMTP_FROM: str = ""  # si se omite se usa SMTP_USER
     SMTP_TIMEOUT_SEGUNDOS: float = 15.0
 
-    # Única fuente del enlace enviado por correo: nunca se usa la cabecera Host.
-    PASSWORD_RESET_URL_TEMPLATE: str = "ikatravel://reset-password?token={token}"
-    # Duración del token de recuperación (RF-03: 30 minutos).
-    PASSWORD_RESET_TOKEN_TTL_MINUTES: int = 30
+    # --- RF-03 (v2): recuperación de contraseña por CÓDIGO de 6 dígitos ---
+    # Obligatorio en todas las instalaciones: el pepper entra por variable de
+    # entorno y forma parte del HMAC del código (nunca se escribe en logs).
+    # Generar con: python -c "import secrets; print(secrets.token_hex(32))"
+    PASSWORD_RESET_PEPPER: str = ""
+    # Longitud exacta del código numérico (6 dígitos, con ceros iniciales).
+    PASSWORD_RESET_CODE_LENGTH: int = 6
+    # Duración del código y de la autorización temporal (10 minutos c/u).
+    PASSWORD_RESET_CODE_TTL_MINUTES: int = 10
+    PASSWORD_RESET_AUTH_TTL_MINUTES: int = 10
+    # Intentos fallidos permitidos por código antes de invalidarlo.
+    PASSWORD_RESET_MAX_ATTEMPTS: int = 3
+    # Cooldown mínimo entre dos solicitudes de recuperación del mismo correo.
+    PASSWORD_RESET_COOLDOWN_SEGUNDOS: int = 60
 
     # --- RF-03: límites de solicitud de recuperación ---
     # 5 solicitudes por IP cada 15 minutos.
@@ -86,6 +99,9 @@ class Configuracion(BaseSettings):
     # 3 solicitudes por correo cada hora.
     PASSWORD_RESET_MAX_POR_CORREO: int = 3
     PASSWORD_RESET_VENTANA_CORREO_SEGUNDOS: int = 3600
+    # Límites de verificación de código y cambio de contraseña (por IP).
+    PASSWORD_RESET_VERIFY_MAX_POR_IP: int = 10
+    PASSWORD_RESET_RESET_MAX_POR_IP: int = 10
 
     model_config = SettingsConfigDict(env_file=_ENV_FILE, env_file_encoding="utf-8", extra="ignore")
 

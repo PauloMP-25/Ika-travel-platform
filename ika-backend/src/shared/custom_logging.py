@@ -7,7 +7,19 @@ consumo de tokens de Gemini, consultas de clima) y logs formateados para auth y 
 from __future__ import annotations
 
 import logging
+import sys
 from typing import Any
+
+# Algunas salidas estándar (p. ej. PowerShell 5.1 en Windows) usan cp1252:
+# los emojis de los logs provocarían UnicodeEncodeError dentro de la petición
+# (HTTP 500). Se conserva la codificación actual de cada stream y solo se
+# relaja el comportamiento ante caracteres no representables.
+for _salida in (sys.stdout, sys.stderr):
+    try:
+        if hasattr(_salida, "reconfigure"):
+            _salida.reconfigure(errors="replace")
+    except (AttributeError, ValueError, OSError):
+        pass
 
 # Códigos de color y estilo ANSI
 CYAN = "\033[96m"
@@ -217,6 +229,21 @@ def imprimir_tabla_comparativa_apis(
     print("\n".join(filas), flush=True)
 
 
+def _imprimir(msg: str) -> None:
+    """`print()` tolerante a salidas con codificación limitada (p. ej. cp1252).
+
+    Protección localizada de `log_auth`: si la salida no admite el carácter
+    (emoji), se sustituye en lugar de dejar escapar un `UnicodeEncodeError`
+    que se convertiría en un HTTP 500.
+    """
+    try:
+        print(msg, flush=True)
+    except UnicodeEncodeError:
+        codificacion = getattr(sys.stdout, "encoding", None) or "utf-8"
+        texto = msg.encode(codificacion, "replace").decode(codificacion, "replace")
+        print(texto, flush=True)
+
+
 def log_auth(accion: str, email: str, metodo: str = "email", exitoso: bool = True, detalle: str = "") -> None:
     """Registra eventos de autenticación de forma clara y profesional."""
     estado = f"{GREEN}EXITOSO{RESET}" if exitoso else f"{RED}FALLIDO{RESET}"
@@ -224,7 +251,7 @@ def log_auth(accion: str, email: str, metodo: str = "email", exitoso: bool = Tru
     msg = f"{icono} [AUTH] {accion.upper()} | Metodo: {metodo} | Usuario: {email} | Estado: {estado}"
     if detalle:
         msg += f" | Detalle: {detalle}"
-    print(msg, flush=True)
+    _imprimir(msg)
 
 
 def log_catalog(accion: str, total: int = 0, filtros: str = "", etag: str = "") -> None:

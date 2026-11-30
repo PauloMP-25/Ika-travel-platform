@@ -15,6 +15,11 @@ from collections.abc import Iterator
 from pathlib import Path
 from uuid import UUID
 
+# RF-03 v2: el pepper del HMAC es obligatorio. Se fija ANTES de importar
+# `src.core.config` para que los tests no dependan del `.env` local (valor
+# ficticio exclusivo de pruebas; jamás se usa en un entorno real).
+os.environ.setdefault("PASSWORD_RESET_PEPPER", "pepper-ficticio-solo-para-tests")
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient

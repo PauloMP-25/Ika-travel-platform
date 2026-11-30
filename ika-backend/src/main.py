@@ -20,6 +20,14 @@ from src.redis_client import cerrar_redis
 
 @asynccontextmanager
 async def ciclo_de_vida(_: FastAPI):
+    # RF-03 v2 (recuperación por código): el pepper del HMAC es obligatorio.
+    # Se valida ANTES de servir: sin él, un código de 6 dígitos sería
+    # reversible con una tabla de 10^6 hashes. El error nombra la variable,
+    # jamás su valor.
+    from src.core.security import validar_pepper_configurado
+
+    validar_pepper_configurado()
+
     # Tarea inicial del backend al encenderse:
     # Extrae en vivo los datos climáticos desde las 3 APIs (Open-Meteo, OWM, WeatherAPI),
     # imprime en consola la matriz comparativa de dimensiones, genera alertas y pre-calcula
