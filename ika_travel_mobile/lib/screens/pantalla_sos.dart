@@ -20,8 +20,7 @@ class PantallaSos extends StatefulWidget {
   State<PantallaSos> createState() => _PantallaSosState();
 }
 
-class _PantallaSosState extends State<PantallaSos>
-    with WidgetsBindingObserver {
+class _PantallaSosState extends State<PantallaSos> {
   final SosService _sosService = SosService();
   bool _detectorChoqueActivo = false;
 
@@ -103,7 +102,6 @@ class _PantallaSosState extends State<PantallaSos>
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     _motivoDetalleCtrl.dispose();
     super.dispose();
   }
@@ -262,111 +260,16 @@ class _PantallaSosState extends State<PantallaSos>
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     _sosService.sincronizarContactosOficiales().then((_) {
       if (mounted) setState(() {});
     });
     _sosService.refrescarEstadoSms();
   }
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Al volver de los Ajustes del sistema hay que releer el permiso. Sin
-    // esto el aviso se quedaba en "desactivado" para siempre: la pantalla
-    // vive dentro de un IndexedStack y su initState no se repite.
-    if (state == AppLifecycleState.resumed) {
-      _sosService.refrescarEstadoSms();
-    }
-  }
-
   Widget _bannerEnvioAutomatico() {
     return ValueListenableBuilder<bool>(
       valueListenable: _sosService.smsAutomaticoDisponible,
       builder: (context, activo, _) {
-        return ValueListenableBuilder<bool>(
-          valueListenable: _sosService.smsBloqueadoPorElSistema,
-          builder: (context, bloqueado, _) {
-            const verde = Color(0xFF2E7D32);
-            const ambar = Color(0xFFB26A00);
-            final color = activo ? verde : ambar;
-
-            final String titulo;
-            final String detalle;
-            if (activo) {
-              titulo = 'Envío automático activado';
-              detalle = 'El SMS de auxilio se enviará solo, sin pasos extra.';
-            } else if (bloqueado) {
-              // MIUI y similares deniegan el SMS a las apps de fuera de Play
-              // Store. Insistir no sirve: se explica y se deja de pedir.
-              titulo = 'Tu teléfono bloquea el envío automático';
-              detalle = 'No es un fallo de la app: algunos teléfonos no '
-                  'permiten este permiso fuera de Play Store. El SOS seguirá '
-                  'avisando por WhatsApp y abrirá Mensajes con el texto listo.';
-            } else {
-              titulo = 'Envío automático desactivado';
-              detalle = 'Sin el permiso de SMS, la alerta abrirá la app de '
-                  'mensajes para enviar a mano.';
-            }
-
-            return Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: color.withValues(alpha: 0.35)),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    activo
-                        ? Icons.bolt
-                        : bloqueado
-                            ? Icons.info_outline
-                            : Icons.sms_failed_outlined,
-                    color: color,
-                    size: 22,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          titulo,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            color: color,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          detalle,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            height: 1.3,
-                            color: AppColores.grisTexto,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  // El botón solo aparece cuando pedirlo puede servir de algo.
-                  if (!activo && !bloqueado) ...[
-                    const SizedBox(width: 8),
-                    TextButton(
-                      style: TextButton.styleFrom(
-                        foregroundColor: ambar,
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                      ),
-                      onPressed: () => _sosService.asegurarPermisoSms(),
-                      child: const Text('Activar'),
-                    ),
-                  ],
-                ],
-              ),
-            );
-          },
         final verde = const Color(0xFF2E7D32);
         final ambar = const Color(0xFFB26A00);
         final color = activo ? verde : ambar;
