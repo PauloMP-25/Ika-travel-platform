@@ -6,6 +6,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../config/tema.dart';
+import '../config/traducciones_scope.dart';
 import '../models/itinerario_modelo.dart';
 import '../services/itinerario_service.dart';
 import '../services/osrm_service.dart';
@@ -13,16 +14,6 @@ import 'pantalla_navegacion_guiada.dart';
 import '../services/destinos_service.dart';
 
 /// Pantalla principal del planificador de viajes.
-///
-/// Muestra un mapa con los puntos del itinerario y tramos de colores distintos.
-/// El panel inferior permite agregar/reordenar destinos y calcular rutas.
-///
-/// DATOS SIMULADOS IDENTIFICADOS:
-/// • Origen: se usa el centro de Ica como ubicación de inicio (GPS no disponible
-///   sin el paquete geolocator; requiere Developer Mode en Windows para instalar).
-/// • Rutas OSRM: referencial, sujeto a disponibilidad del servidor demo público.
-///   Cuando OSRM falla, se calcula una línea recta con factor de ajuste ×1.3.
-/// • Tiempos: basados en velocidad media de 60 km/h en carretera.
 class PantallaPlaner extends StatefulWidget {
   const PantallaPlaner({super.key});
 
@@ -62,7 +53,6 @@ class _PantallaPlanerState extends State<PantallaPlaner>
       _mapController.move(it.puntos.first.coordenadas, 12.0);
       return;
     }
-    // Calcular bounds
     double minLat = double.infinity, maxLat = -double.infinity;
     double minLon = double.infinity, maxLon = -double.infinity;
     for (final p in it.puntos) {
@@ -71,10 +61,7 @@ class _PantallaPlanerState extends State<PantallaPlaner>
       if (p.coordenadas.longitude < minLon) minLon = p.coordenadas.longitude;
       if (p.coordenadas.longitude > maxLon) maxLon = p.coordenadas.longitude;
     }
-    final bounds = LatLngBounds(
-      LatLng(minLat, minLon),
-      LatLng(maxLat, maxLon),
-    );
+    final bounds = LatLngBounds(LatLng(minLat, minLon), LatLng(maxLat, maxLon));
     _mapController.fitCamera(
       CameraFit.bounds(
         bounds: bounds,
@@ -98,7 +85,6 @@ class _PantallaPlanerState extends State<PantallaPlaner>
         onSeleccionar: (punto) {
           _itinerarioService.agregarDestino(punto);
           Navigator.pop(context);
-          // Centrar mapa con el nuevo punto
           final itActual = _itinerarioService.itinerario;
           if (itActual != null) _centrarMapa(itActual);
         },
@@ -131,67 +117,78 @@ class _PantallaPlanerState extends State<PantallaPlaner>
   void _confirmarEliminarDestino(String id, String nombre) {
     showDialog(
       context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Eliminar destino'),
-        content: Text('¿Quitar "$nombre" del itinerario?'),
+      builder: (ctx) => AlertDialog(
+        title: Text(context.tr('plan_eliminar_destino')),
+        content: Text(
+          context.tr('plan_confirmar_quitar').replaceAll('{nombre}', nombre),
+        ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancelar'),
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(context.tr('plan_cancelar')),
           ),
           TextButton(
             onPressed: () {
               _itinerarioService.eliminarDestino(id);
-              Navigator.pop(context);
+              Navigator.pop(ctx);
             },
-            child: const Text('Eliminar',
-                style: TextStyle(color: Color(0xFFD32F2F))),
+            child: Text(
+              context.tr('plan_eliminar'),
+              style: const TextStyle(color: Color(0xFFD32F2F)),
+            ),
           ),
         ],
       ),
     );
   }
 
-  Future<void> _iniciarNavegacionVehicular(
-      {PuntoItinerario? destinoEspecifico}) async {
+  Future<void> _iniciarNavegacionVehicular({
+    PuntoItinerario? destinoEspecifico,
+  }) async {
     final it = _itinerarioService.itinerario;
     if (it == null || it.puntos.length < 2) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content:
-                Text('Agrega al menos un destino para iniciar navegación')),
+        SnackBar(content: Text(context.tr('plan_necesita_destino'))),
       );
       return;
     }
 
-    // 1. Validar si el servicio de ubicación (GPS) está encendido en el teléfono
     final gpsActivo = await Geolocator.isLocationServiceEnabled();
     if (!gpsActivo) {
       if (!mounted) return;
       await showDialog(
         context: context,
         builder: (ctx) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: const Row(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          title: Row(
             children: [
-              Icon(Icons.location_off_rounded, color: Color(0xFFD32F2F), size: 24),
-              SizedBox(width: 10),
+              const Icon(
+                Icons.location_off_rounded,
+                color: Color(0xFFD32F2F),
+                size: 24,
+              ),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'Activar GPS Requerido',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                  context.tr('plan_gps_titulo'),
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             ],
           ),
-          content: const Text(
-            'Para iniciar la navegación vehicular asistida por voz y seguimiento en vivo por las calles de Ica, activa la ubicación satelital (GPS).',
-            style: TextStyle(fontSize: 13, height: 1.35),
+          content: Text(
+            context.tr('plan_gps_msg'),
+            style: const TextStyle(fontSize: 13, height: 1.35),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancelar'),
+              child: Text(context.tr('plan_cancelar')),
             ),
             ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
@@ -199,7 +196,7 @@ class _PantallaPlanerState extends State<PantallaPlaner>
                 foregroundColor: Colors.white,
               ),
               icon: const Icon(Icons.settings_outlined, size: 18),
-              label: const Text('Abrir Ajustes GPS'),
+              label: Text(context.tr('plan_abrir_ajustes_gps')),
               onPressed: () async {
                 Navigator.pop(ctx);
                 await Geolocator.openLocationSettings();
@@ -211,16 +208,15 @@ class _PantallaPlanerState extends State<PantallaPlaner>
       return;
     }
 
-    // 2. Verificar permisos de ubicación
     LocationPermission permiso = await Geolocator.checkPermission();
     if (permiso == LocationPermission.denied) {
       permiso = await Geolocator.requestPermission();
       if (permiso == LocationPermission.denied) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Permiso de GPS denegado. No se puede iniciar la navegación.'),
-            backgroundColor: Color(0xFFD32F2F),
+          SnackBar(
+            content: Text(context.tr('plan_gps_permiso_denegado_snack')),
+            backgroundColor: const Color(0xFFD32F2F),
           ),
         );
         return;
@@ -232,17 +228,22 @@ class _PantallaPlanerState extends State<PantallaPlaner>
       await showDialog(
         context: context,
         builder: (ctx) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: const Text('Permiso GPS Denegado'),
-          content: const Text('Habilita el permiso de ubicación en los ajustes para usar la navegación guiada.'),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          title: Text(context.tr('plan_gps_denegado_titulo')),
+          content: Text(context.tr('plan_gps_denegado_msg')),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(context.tr('plan_cancelar')),
+            ),
             ElevatedButton(
               onPressed: () async {
                 Navigator.pop(ctx);
                 await Geolocator.openAppSettings();
               },
-              child: const Text('Abrir Ajustes'),
+              child: Text(context.tr('plan_abrir_ajustes')),
             ),
           ],
         ),
@@ -250,7 +251,6 @@ class _PantallaPlanerState extends State<PantallaPlaner>
       return;
     }
 
-    // 3. Determinar el punto de origen (utilizar GPS real si está disponible)
     LatLng origen = it.origen?.coordenadas ?? const LatLng(-14.0678, -75.7286);
     try {
       final pos = await Geolocator.getCurrentPosition(
@@ -260,14 +260,12 @@ class _PantallaPlanerState extends State<PantallaPlaner>
         ),
       );
       origen = LatLng(pos.latitude, pos.longitude);
-    } catch (_) {
-      // Si demora, se mantiene el origen definido en el itinerario
-    }
+    } catch (_) {}
 
     final paradas = destinoEspecifico != null
         ? [
             destinoEspecifico,
-            ...it.destinos.where((d) => d.id != destinoEspecifico.id)
+            ...it.destinos.where((d) => d.id != destinoEspecifico.id),
           ]
         : it.destinos;
     final destino = paradas.first;
@@ -276,16 +274,16 @@ class _PantallaPlanerState extends State<PantallaPlaner>
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const Center(
+      builder: (_) => Center(
         child: Card(
           child: Padding(
-            padding: EdgeInsets.all(20),
+            padding: const EdgeInsets.all(20),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                CircularProgressIndicator(),
-                SizedBox(width: 16),
-                Text('Iniciando navegación GPS…'),
+                const CircularProgressIndicator(),
+                const SizedBox(width: 16),
+                Text(context.tr('plan_overlay_iniciando')),
               ],
             ),
           ),
@@ -304,7 +302,7 @@ class _PantallaPlanerState extends State<PantallaPlaner>
       final ruta = rutas.first;
 
       if (mounted) {
-        Navigator.pop(context); // cerrar diálogo
+        Navigator.pop(context);
         Navigator.push(
           context,
           MaterialPageRoute(
@@ -320,7 +318,7 @@ class _PantallaPlanerState extends State<PantallaPlaner>
       if (mounted) {
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No se pudo iniciar navegación: $e')),
+          SnackBar(content: Text('${context.tr('plan_error_navegacion')}: $e')),
         );
       }
     }
@@ -339,11 +337,8 @@ class _PantallaPlanerState extends State<PantallaPlaner>
         builder: (context, it, _) {
           return Stack(
             children: [
-              // ── Mapa ──────────────────────────────
               _buildMapa(it),
-              // ── AppBar flotante ───────────────────
               _buildAppBar(it),
-              // ── Panel inferior ────────────────────
               Positioned(
                 left: 0,
                 right: 0,
@@ -358,17 +353,14 @@ class _PantallaPlanerState extends State<PantallaPlaner>
                   onIniciarNavegacion: _iniciarNavegacionVehicular,
                 ),
               ),
-              // ── Overlay de cálculo ────────────────
               ValueListenableBuilder<EstadoCalculo>(
-                valueListenable:
-                    _itinerarioService.estadoCalculoNotifier,
+                valueListenable: _itinerarioService.estadoCalculoNotifier,
                 builder: (ctx, estado, _) {
                   if (estado != EstadoCalculo.calculando) {
                     return const SizedBox.shrink();
                   }
                   return ValueListenableBuilder<String>(
-                    valueListenable:
-                        _itinerarioService.mensajeCalculoNotifier,
+                    valueListenable: _itinerarioService.mensajeCalculoNotifier,
                     builder: (ctx, mensaje, _) =>
                         _OverlayCalculo(mensaje: mensaje),
                   );
@@ -387,19 +379,19 @@ class _PantallaPlanerState extends State<PantallaPlaner>
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         child: Row(
           children: [
-            // Botón atrás
             _BotonesMapa(
               icon: Icons.arrow_back,
               onTap: () => Navigator.pop(context),
             ),
             const SizedBox(width: 8),
-            // Título editable
             Expanded(
               child: GestureDetector(
                 onTap: _editarTitulo,
                 child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.white.withValues(alpha: 0.92),
                     borderRadius: BorderRadius.circular(24),
@@ -412,12 +404,15 @@ class _PantallaPlanerState extends State<PantallaPlaner>
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.route,
-                          size: 18, color: AppColores.naranjaBoton),
+                      const Icon(
+                        Icons.route,
+                        size: 18,
+                        color: AppColores.naranjaBoton,
+                      ),
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
-                          it?.titulo ?? 'Mi itinerario',
+                          it?.titulo ?? context.tr('plan_titulo_default'),
                           style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 15,
@@ -426,15 +421,17 @@ class _PantallaPlanerState extends State<PantallaPlaner>
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      const Icon(Icons.edit_outlined,
-                          size: 16, color: AppColores.grisTexto),
+                      const Icon(
+                        Icons.edit_outlined,
+                        size: 16,
+                        color: AppColores.grisTexto,
+                      ),
                     ],
                   ),
                 ),
               ),
             ),
             const SizedBox(width: 8),
-            // Botón centrar
             _BotonesMapa(
               icon: Icons.center_focus_strong_outlined,
               onTap: () {
@@ -442,7 +439,6 @@ class _PantallaPlanerState extends State<PantallaPlaner>
               },
             ),
             const SizedBox(width: 6),
-            // Botón de ayuda e indicaciones de uso del planificador
             _BotonesMapa(
               icon: Icons.help_outline_rounded,
               onTap: () {
@@ -454,8 +450,9 @@ class _PantallaPlanerState extends State<PantallaPlaner>
                     padding: const EdgeInsets.all(16),
                     decoration: const BoxDecoration(
                       color: Colors.white,
-                      borderRadius:
-                          BorderRadius.vertical(top: Radius.circular(24)),
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(24),
+                      ),
                     ),
                     child: SafeArea(
                       child: SingleChildScrollView(
@@ -485,19 +482,19 @@ class _PantallaPlanerState extends State<PantallaPlaner>
     final marcadores = <Marker>[];
 
     if (it != null) {
-      // Polilíneas de tramos
       for (final tramo in it.tramos) {
-        polylines.add(Polyline(
-          points: tramo.polilinea,
-          strokeWidth: tramo.esSimulado ? 2.5 : 4.0,
-          color: tramo.color,
-          pattern: tramo.esSimulado
-              ? StrokePattern.dashed(segments: const [8, 6])
-              : const StrokePattern.solid(),
-        ));
+        polylines.add(
+          Polyline(
+            points: tramo.polilinea,
+            strokeWidth: tramo.esSimulado ? 2.5 : 4.0,
+            color: tramo.color,
+            pattern: tramo.esSimulado
+                ? StrokePattern.dashed(segments: const [8, 6])
+                : const StrokePattern.solid(),
+          ),
+        );
       }
 
-      // Marcadores de puntos
       for (int i = 0; i < it.puntos.length; i++) {
         final p = it.puntos[i];
         final esOrigen = i == 0;
@@ -511,8 +508,8 @@ class _PantallaPlanerState extends State<PantallaPlaner>
               color: esOrigen
                   ? AppColores.naranjaBoton
                   : (it.tramos.isNotEmpty && i - 1 < it.tramos.length
-                      ? it.tramos[i - 1].color
-                      : AppColores.marronOscuro),
+                        ? it.tramos[i - 1].color
+                        : AppColores.marronOscuro),
               esOrigen: esOrigen,
               nombre: p.nombre,
             ),
@@ -545,25 +542,28 @@ class _PantallaPlanerState extends State<PantallaPlaner>
     );
     showDialog(
       context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Renombrar itinerario'),
+      builder: (ctx) => AlertDialog(
+        title: Text(context.tr('plan_renombrar')),
         content: TextField(
           controller: controller,
           autofocus: true,
-          decoration: const InputDecoration(hintText: 'Nombre del itinerario'),
+          decoration: InputDecoration(
+            hintText: context.tr('plan_nombre_itinerario'),
+          ),
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancelar')),
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(context.tr('plan_cancelar')),
+          ),
           TextButton(
             onPressed: () {
               if (controller.text.trim().isNotEmpty) {
                 _itinerarioService.cambiarTitulo(controller.text.trim());
               }
-              Navigator.pop(context);
+              Navigator.pop(ctx);
             },
-            child: const Text('Guardar'),
+            child: Text(context.tr('plan_guardar')),
           ),
         ],
       ),
@@ -604,7 +604,6 @@ class _PanelInferiorState extends State<_PanelInferior> {
   @override
   void initState() {
     super.initState();
-    // Expandido por defecto si ya existen destinos para verlos de inmediato
     _expandido = (widget.it?.destinos.isNotEmpty ?? false);
   }
 
@@ -632,119 +631,121 @@ class _PanelInferiorState extends State<_PanelInferior> {
         top: false,
         child: Column(
           children: [
-          // Handle + toggle
-          GestureDetector(
-            onTap: () => setState(() => _expandido = !_expandido),
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Column(
-                children: [
-                  Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Colors.grey[300],
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          // Resumen compacto (siempre visible con toggle y métricas de tour)
-          _ResumenItinerario(
-            it: it,
-            expandido: _expandido,
-            onExpandir: () {
-              setState(() => _expandido = !_expandido);
-            },
-          ),
-
-          if (_expandido) ...[
-            const Divider(height: 1),
-            Expanded(
-              child: _ListaDestinos(
-                it: it,
-                onCambiarOrigen: widget.onCambiarOrigen,
-                onAgregarDestino: widget.onAgregarDestino,
-                onEliminarDestino: widget.onEliminarDestino,
-                onReordenar: widget.onReordenar,
-                onCalcularRutas: widget.onCalcularRutas,
-                onIniciarNavegacion: widget.onIniciarNavegacion,
-              ),
-            ),
-          ] else ...[
-            const Spacer(),
-            // Barra de acciones compacta
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      icon: const Icon(Icons.add_location_alt_outlined,
-                          size: 18),
-                      label: const Text('Agregar destino'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColores.naranjaBoton,
-                        side:
-                            const BorderSide(color: AppColores.naranjaBoton),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
+            GestureDetector(
+              onTap: () => setState(() => _expandido = !_expandido),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Column(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.grey[300],
+                        borderRadius: BorderRadius.circular(2),
                       ),
-                      onPressed: widget.onAgregarDestino,
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  if (it != null && it.tieneRutas)
+                  ],
+                ),
+              ),
+            ),
+
+            _ResumenItinerario(
+              it: it,
+              expandido: _expandido,
+              onExpandir: () {
+                setState(() => _expandido = !_expandido);
+              },
+            ),
+
+            if (_expandido) ...[
+              const Divider(height: 1),
+              Expanded(
+                child: _ListaDestinos(
+                  it: it,
+                  onCambiarOrigen: widget.onCambiarOrigen,
+                  onAgregarDestino: widget.onAgregarDestino,
+                  onEliminarDestino: widget.onEliminarDestino,
+                  onReordenar: widget.onReordenar,
+                  onCalcularRutas: widget.onCalcularRutas,
+                  onIniciarNavegacion: widget.onIniciarNavegacion,
+                ),
+              ),
+            ] else ...[
+              const Spacer(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: Row(
+                  children: [
                     Expanded(
-                      child: ElevatedButton.icon(
-                        icon: const Icon(Icons.navigation_rounded, size: 18),
-                        label: const Text('Navegar GPS'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF1565C0),
-                          foregroundColor: Colors.white,
+                      child: OutlinedButton.icon(
+                        icon: const Icon(
+                          Icons.add_location_alt_outlined,
+                          size: 18,
+                        ),
+                        label: Text(context.tr('plan_agregar_destino')),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColores.naranjaBoton,
+                          side: const BorderSide(
+                            color: AppColores.naranjaBoton,
+                          ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
                           ),
                         ),
-                        onPressed: widget.onIniciarNavegacion,
-                      ),
-                    )
-                  else
-                    Expanded(
-                      child: ValueListenableBuilder<EstadoCalculo>(
-                        valueListenable:
-                            ItinerarioService().estadoCalculoNotifier,
-                        builder: (_, estado, __) {
-                          final puedeCalcular = it != null &&
-                              it.puntos.length >= 2 &&
-                              estado != EstadoCalculo.calculando;
-                          return ElevatedButton.icon(
-                            icon: const Icon(Icons.directions, size: 18),
-                            label: const Text('Calcular rutas'),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: puedeCalcular
-                                  ? AppColores.marronOscuro
-                                  : Colors.grey,
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                            onPressed:
-                                puedeCalcular ? widget.onCalcularRutas : null,
-                          );
-                        },
+                        onPressed: widget.onAgregarDestino,
                       ),
                     ),
-                ],
+                    const SizedBox(width: 8),
+                    if (it != null && it.tieneRutas)
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          icon: const Icon(Icons.navigation_rounded, size: 18),
+                          label: Text(context.tr('plan_navegar_gps')),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF1565C0),
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          onPressed: widget.onIniciarNavegacion,
+                        ),
+                      )
+                    else
+                      Expanded(
+                        child: ValueListenableBuilder<EstadoCalculo>(
+                          valueListenable:
+                              ItinerarioService().estadoCalculoNotifier,
+                          builder: (ctx, estado, __) {
+                            final puedeCalcular =
+                                it != null &&
+                                it.puntos.length >= 2 &&
+                                estado != EstadoCalculo.calculando;
+                            return ElevatedButton.icon(
+                              icon: const Icon(Icons.directions, size: 18),
+                              label: Text(context.tr('plan_calcular_rutas')),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: puedeCalcular
+                                    ? AppColores.marronOscuro
+                                    : Colors.grey,
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              onPressed: puedeCalcular
+                                  ? widget.onCalcularRutas
+                                  : null,
+                            );
+                          },
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
           ],
         ),
       ),
@@ -781,20 +782,30 @@ class _ResumenItinerario extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              // Botón interactivo para alternar lista de destinos
               InkWell(
                 borderRadius: BorderRadius.circular(8),
                 onTap: onExpandir,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 4,
+                    horizontal: 2,
+                  ),
                   child: Row(
                     children: [
-                      const Icon(Icons.route, size: 18, color: AppColores.naranjaBoton),
+                      const Icon(
+                        Icons.route,
+                        size: 18,
+                        color: AppColores.naranjaBoton,
+                      ),
                       const SizedBox(width: 6),
                       Text(
                         it != null
-                            ? '$numDestinos destino${numDestinos != 1 ? 's' : ''}'
-                            : 'Sin destinos',
+                            ? (numDestinos == 1
+                                  ? context.tr('plan_destino_count')
+                                  : context
+                                        .tr('plan_destinos_count')
+                                        .replaceAll('{n}', '$numDestinos'))
+                            : context.tr('plan_sin_destinos'),
                         style: const TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 16,
@@ -813,11 +824,9 @@ class _ResumenItinerario extends StatelessWidget {
                   ),
                 ),
               ),
-
-              // Estado cálculo
               ValueListenableBuilder<EstadoCalculo>(
                 valueListenable: ItinerarioService().estadoCalculoNotifier,
-                builder: (_, estado, __) {
+                builder: (ctx, estado, __) {
                   return _BadgeEstado(estado: estado);
                 },
               ),
@@ -837,25 +846,28 @@ class _ResumenItinerario extends StatelessWidget {
                 ),
                 _ChipResumen(
                   icon: Icons.directions_car,
-                  texto: 'Ruta: ${it!.duracionTotalFormateada}',
+                  texto:
+                      '${context.tr('plan_ruta_label')}: ${it!.duracionTotalFormateada}',
                   color: const Color(0xFF1565C0),
                 ),
                 _ChipResumen(
                   icon: Icons.access_time_filled,
-                  texto: 'Visitas: ~${it!.tiempoEstadiaTotalFormateada}',
+                  texto:
+                      '${context.tr('plan_visitas_label')}: ~${it!.tiempoEstadiaTotalFormateada}',
                   color: const Color(0xFF2E7D32),
                 ),
                 if (numDestinos > 1)
                   _ChipResumen(
                     icon: Icons.tour_rounded,
-                    texto: 'Tour: ~${it!.tiempoTotalTourFormateado}',
+                    texto:
+                        '${context.tr('plan_tour_label')}: ~${it!.tiempoTotalTourFormateado}',
                     color: AppColores.marronOscuro,
                   ),
                 if (haySimulados)
-                  const _ChipResumen(
+                  _ChipResumen(
                     icon: Icons.warning_amber_rounded,
-                    texto: 'Parcial simulado',
-                    color: Color(0xFFE65100),
+                    texto: context.tr('plan_parcial_simulado'),
+                    color: const Color(0xFFE65100),
                   ),
               ],
             ),
@@ -871,8 +883,11 @@ class _ChipResumen extends StatelessWidget {
   final String texto;
   final Color color;
 
-  const _ChipResumen(
-      {required this.icon, required this.texto, required this.color});
+  const _ChipResumen({
+    required this.icon,
+    required this.texto,
+    required this.color,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -881,9 +896,14 @@ class _ChipResumen extends StatelessWidget {
       children: [
         Icon(icon, size: 13, color: color),
         const SizedBox(width: 3),
-        Text(texto,
-            style: TextStyle(
-                fontSize: 12, color: color, fontWeight: FontWeight.w600)),
+        Text(
+          texto,
+          style: TextStyle(
+            fontSize: 12,
+            color: color,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
       ],
     );
   }
@@ -897,12 +917,20 @@ class _BadgeEstado extends StatelessWidget {
   Widget build(BuildContext context) {
     return switch (estado) {
       EstadoCalculo.completado => _badge(
-          'OSRM ✓', const Color(0xFF2E7D32), const Color(0xFFE8F5E9)),
+        context.tr('plan_osrm_ok'),
+        const Color(0xFF2E7D32),
+        const Color(0xFFE8F5E9),
+      ),
       EstadoCalculo.errorParcial => _badge(
-          'Parcial', const Color(0xFFE65100), const Color(0xFFFFF3E0)),
+        context.tr('plan_parcial'),
+        const Color(0xFFE65100),
+        const Color(0xFFFFF3E0),
+      ),
       EstadoCalculo.calculando => _badge(
-          'Calculando', AppColores.naranjaBoton,
-          const Color(0xFFFFF8E1)),
+        context.tr('plan_calculando'),
+        AppColores.naranjaBoton,
+        const Color(0xFFFFF8E1),
+      ),
       EstadoCalculo.inactivo => const SizedBox.shrink(),
     };
   }
@@ -914,9 +942,10 @@ class _BadgeEstado extends StatelessWidget {
         color: bg,
         borderRadius: BorderRadius.circular(8),
       ),
-      child: Text(texto,
-          style: TextStyle(
-              fontSize: 11, color: fg, fontWeight: FontWeight.bold)),
+      child: Text(
+        texto,
+        style: TextStyle(fontSize: 11, color: fg, fontWeight: FontWeight.bold),
+      ),
     );
   }
 }
@@ -960,13 +989,11 @@ class _ListaDestinosState extends State<_ListaDestinos> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             children: [
-              // Origen
               _ItemOrigen(
                 origen: widget.it?.origen,
                 onCambiar: widget.onCambiarOrigen,
               ),
 
-              // Si no hay destinos, mostrar las tarjetas de indicaciones de uso directamente
               if (destinos.isEmpty) ...[
                 _TarjetasIndicacionesUso(
                   onAgregarDestino: widget.onAgregarDestino,
@@ -978,24 +1005,24 @@ class _ListaDestinosState extends State<_ListaDestinos> {
                   physics: const NeverScrollableScrollPhysics(),
                   itemCount: destinos.length,
                   onReorder: (oldIndex, newIndex) {
-                    if (newIndex > oldIndex) {
-                      newIndex -= 1;
-                    }
+                    if (newIndex > oldIndex) newIndex -= 1;
                     widget.onReordenar(oldIndex, newIndex);
                   },
                   itemBuilder: (ctx, i) {
                     final destino = destinos[i];
-                    final tramo =
-                        i < tramos.length ? tramos[i] : null;
+                    final tramo = i < tramos.length ? tramos[i] : null;
                     return _ItemDestino(
                       key: ValueKey(destino.id),
                       destino: destino,
                       numero: i + 1,
                       totalDestinos: destinos.length,
                       tramo: tramo,
-                      onMoverArriba: i > 0 ? () => widget.onReordenar(i, i - 1) : null,
-                      onMoverAbajo:
-                          i < destinos.length - 1 ? () => widget.onReordenar(i, i + 1) : null,
+                      onMoverArriba: i > 0
+                          ? () => widget.onReordenar(i, i - 1)
+                          : null,
+                      onMoverAbajo: i < destinos.length - 1
+                          ? () => widget.onReordenar(i, i + 1)
+                          : null,
                       onEliminar: () {
                         widget.onEliminarDestino(destino.id, destino.nombre);
                       },
@@ -1006,21 +1033,20 @@ class _ListaDestinosState extends State<_ListaDestinos> {
             ],
           ),
         ),
-        // Botones de acción
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
           child: Row(
             children: [
               Expanded(
                 child: OutlinedButton.icon(
-                  icon: const Icon(Icons.add_location_alt_outlined,
-                      size: 16),
-                  label: const Text('Agregar destino'),
+                  icon: const Icon(Icons.add_location_alt_outlined, size: 16),
+                  label: Text(context.tr('plan_agregar_destino')),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColores.naranjaBoton,
                     side: const BorderSide(color: AppColores.naranjaBoton),
                     shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10)),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                     padding: const EdgeInsets.symmetric(vertical: 10),
                   ),
                   onPressed: widget.onAgregarDestino,
@@ -1031,12 +1057,13 @@ class _ListaDestinosState extends State<_ListaDestinos> {
                 Expanded(
                   child: ElevatedButton.icon(
                     icon: const Icon(Icons.navigation_rounded, size: 16),
-                    label: const Text('Navegar GPS'),
+                    label: Text(context.tr('plan_navegar_gps')),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF1565C0),
                       foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10)),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                       padding: const EdgeInsets.symmetric(vertical: 10),
                     ),
                     onPressed: widget.onIniciarNavegacion,
@@ -1045,21 +1072,23 @@ class _ListaDestinosState extends State<_ListaDestinos> {
               ] else ...[
                 Expanded(
                   child: ValueListenableBuilder<EstadoCalculo>(
-                    valueListenable:
-                        ItinerarioService().estadoCalculoNotifier,
-                    builder: (_, estado, __) {
-                      final puede = widget.it != null &&
+                    valueListenable: ItinerarioService().estadoCalculoNotifier,
+                    builder: (ctx, estado, __) {
+                      final puede =
+                          widget.it != null &&
                           (widget.it!.puntos.length >= 2) &&
                           estado != EstadoCalculo.calculando;
                       return ElevatedButton.icon(
                         icon: const Icon(Icons.directions, size: 16),
-                        label: const Text('Calcular rutas'),
+                        label: Text(context.tr('plan_calcular_rutas')),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor:
-                              puede ? AppColores.marronOscuro : Colors.grey,
+                          backgroundColor: puede
+                              ? AppColores.marronOscuro
+                              : Colors.grey,
                           foregroundColor: Colors.white,
                           shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10)),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
                           padding: const EdgeInsets.symmetric(vertical: 10),
                         ),
                         onPressed: puede ? widget.onCalcularRutas : null,
@@ -1116,14 +1145,17 @@ class _TarjetasIndicacionesUso extends StatelessWidget {
                   color: AppColores.naranjaBoton.withValues(alpha: 0.15),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.map_rounded,
-                    color: AppColores.naranjaBoton, size: 18),
+                child: const Icon(
+                  Icons.map_rounded,
+                  color: AppColores.naranjaBoton,
+                  size: 18,
+                ),
               ),
               const SizedBox(width: 8),
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Guía rápida: ¿Cómo armar tu tour?',
-                  style: TextStyle(
+                  context.tr('plan_guia_titulo'),
+                  style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 13.5,
                     color: AppColores.marronOscuro,
@@ -1132,7 +1164,11 @@ class _TarjetasIndicacionesUso extends StatelessWidget {
               ),
               if (esColapsable && onCerrar != null)
                 IconButton(
-                  icon: const Icon(Icons.close, size: 18, color: AppColores.grisTexto),
+                  icon: const Icon(
+                    Icons.close,
+                    size: 18,
+                    color: AppColores.grisTexto,
+                  ),
                   onPressed: onCerrar,
                   visualDensity: VisualDensity.compact,
                   padding: EdgeInsets.zero,
@@ -1142,37 +1178,37 @@ class _TarjetasIndicacionesUso extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           _itemPaso(
+            context,
             numero: '1',
-            titulo: 'Agrega tus destinos',
-            descripcion:
-                'Toca "+ Agregar destino" y suma lugares clave de Ica (Huacachina, Luren, Tacama, Paracas...).',
+            titulo: context.tr('plan_paso_1_titulo'),
+            descripcion: context.tr('plan_paso_1_desc'),
             icono: Icons.add_location_alt_rounded,
             color: const Color(0xFFD97724),
           ),
           const SizedBox(height: 10),
           _itemPaso(
+            context,
             numero: '2',
-            titulo: 'Organiza el orden de paradas',
-            descripcion:
-                'Usa las flechas (↑ / ↓) en cada tarjeta para ordenar tu ruta y evitar vueltas innecesarias.',
+            titulo: context.tr('plan_paso_2_titulo'),
+            descripcion: context.tr('plan_paso_2_desc'),
             icono: Icons.swap_vert_rounded,
             color: const Color(0xFF1565C0),
           ),
           const SizedBox(height: 10),
           _itemPaso(
+            context,
             numero: '3',
-            titulo: 'Revisa tiempos de visita y tour',
-            descripcion:
-                'Cada parada incluye una sugerencia de estadía (~45m a 2h) para planear el tiempo total de tu día.',
+            titulo: context.tr('plan_paso_3_titulo'),
+            descripcion: context.tr('plan_paso_3_desc'),
             icono: Icons.timer_outlined,
             color: const Color(0xFF2E7D32),
           ),
           const SizedBox(height: 10),
           _itemPaso(
+            context,
             numero: '4',
-            titulo: 'Inicia navegación GPS con voz',
-            descripcion:
-                'Presiona "Navegar GPS" para recibir guía paso a paso, alertas viales y desvíos inteligentes ante cierres.',
+            titulo: context.tr('plan_paso_4_titulo'),
+            descripcion: context.tr('plan_paso_4_desc'),
             icono: Icons.navigation_rounded,
             color: const Color(0xFF6A1B9A),
           ),
@@ -1182,7 +1218,7 @@ class _TarjetasIndicacionesUso extends StatelessWidget {
               width: double.infinity,
               child: ElevatedButton.icon(
                 icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('Agregar mi primer destino'),
+                label: Text(context.tr('plan_agregar_primer_destino')),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColores.naranjaBoton,
                   foregroundColor: Colors.white,
@@ -1200,7 +1236,8 @@ class _TarjetasIndicacionesUso extends StatelessWidget {
     );
   }
 
-  Widget _itemPaso({
+  Widget _itemPaso(
+    BuildContext context, {
     required String numero,
     required String titulo,
     required String descripcion,
@@ -1218,9 +1255,7 @@ class _TarjetasIndicacionesUso extends StatelessWidget {
             borderRadius: BorderRadius.circular(8),
             border: Border.all(color: color.withValues(alpha: 0.3)),
           ),
-          child: Center(
-            child: Icon(icono, size: 15, color: color),
-          ),
+          child: Center(child: Icon(icono, size: 15, color: color)),
         ),
         const SizedBox(width: 10),
         Expanded(
@@ -1228,7 +1263,7 @@ class _TarjetasIndicacionesUso extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Paso $numero: $titulo',
+                '${context.tr('plan_paso_label').replaceAll('{n}', numero)}: $titulo',
                 style: const TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 12.5,
@@ -1266,19 +1301,24 @@ class _ItemOrigen extends StatelessWidget {
       decoration: BoxDecoration(
         color: const Color(0xFFFFF8E1),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColores.naranjaBoton.withValues(alpha: 0.4)),
+        border: Border.all(
+          color: AppColores.naranjaBoton.withValues(alpha: 0.4),
+        ),
       ),
       child: Row(
         children: [
-          const Icon(Icons.trip_origin,
-              size: 20, color: AppColores.naranjaBoton),
+          const Icon(
+            Icons.trip_origin,
+            size: 20,
+            color: AppColores.naranjaBoton,
+          ),
           const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  origen?.nombre ?? 'Sin origen',
+                  origen?.nombre ?? context.tr('plan_sin_origen'),
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 13,
@@ -1286,8 +1326,11 @@ class _ItemOrigen extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  origen?.descripcion ?? 'Punto de partida del recorrido',
-                  style: const TextStyle(fontSize: 11, color: AppColores.grisTexto),
+                  origen?.descripcion ?? context.tr('plan_origen_default'),
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppColores.grisTexto,
+                  ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -1300,7 +1343,10 @@ class _ItemOrigen extends StatelessWidget {
               foregroundColor: AppColores.naranjaBoton,
               padding: const EdgeInsets.symmetric(horizontal: 8),
             ),
-            child: const Text('Cambiar', style: TextStyle(fontSize: 12)),
+            child: Text(
+              context.tr('plan_cambiar'),
+              style: const TextStyle(fontSize: 12),
+            ),
           ),
         ],
       ),
@@ -1342,14 +1388,10 @@ class _ItemDestino extends StatelessWidget {
       ),
       child: Row(
         children: [
-          // Número / color tramo
           Container(
             width: 28,
             height: 28,
-            decoration: BoxDecoration(
-              color: color,
-              shape: BoxShape.circle,
-            ),
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
             child: Center(
               child: Text(
                 '$numero',
@@ -1383,11 +1425,14 @@ class _ItemDestino extends StatelessWidget {
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.timer_outlined,
-                              size: 11, color: Color(0xFF2E7D32)),
+                          const Icon(
+                            Icons.timer_outlined,
+                            size: 11,
+                            color: Color(0xFF2E7D32),
+                          ),
                           const SizedBox(width: 3),
                           Text(
-                            'Visita: ~${destino.tiempoVisitaFormateado}',
+                            '${context.tr('plan_visita_label')}: ~${destino.tiempoVisitaFormateado}',
                             style: const TextStyle(
                               fontSize: 11,
                               color: Color(0xFF2E7D32),
@@ -1400,9 +1445,11 @@ class _ItemDestino extends StatelessWidget {
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.straighten,
-                              size: 11,
-                              color: color.withValues(alpha: 0.8)),
+                          Icon(
+                            Icons.straighten,
+                            size: 11,
+                            color: color.withValues(alpha: 0.8),
+                          ),
                           const SizedBox(width: 3),
                           Text(
                             tramo!.distanciaFormateada,
@@ -1413,9 +1460,11 @@ class _ItemDestino extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 6),
-                          Icon(Icons.directions_car,
-                              size: 11,
-                              color: color.withValues(alpha: 0.8)),
+                          Icon(
+                            Icons.directions_car,
+                            size: 11,
+                            color: color.withValues(alpha: 0.8),
+                          ),
                           const SizedBox(width: 3),
                           Text(
                             tramo!.duracionFormateada,
@@ -1427,12 +1476,17 @@ class _ItemDestino extends StatelessWidget {
                           ),
                           if (tramo!.esSimulado) ...[
                             const SizedBox(width: 6),
-                            const Icon(Icons.warning_amber_rounded,
-                                size: 11, color: Color(0xFFE65100)),
-                            const Text(
-                              'Sim.',
-                              style: TextStyle(
-                                  fontSize: 10, color: Color(0xFFE65100)),
+                            const Icon(
+                              Icons.warning_amber_rounded,
+                              size: 11,
+                              color: Color(0xFFE65100),
+                            ),
+                            Text(
+                              context.tr('plan_sim_abbr'),
+                              style: const TextStyle(
+                                fontSize: 10,
+                                color: Color(0xFFE65100),
+                              ),
                             ),
                           ],
                         ],
@@ -1443,43 +1497,54 @@ class _ItemDestino extends StatelessWidget {
               ],
             ),
           ),
-          // Botones de reordenar y eliminar
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (totalDestinos > 1) ...[
                 if (onMoverArriba != null)
                   IconButton(
-                    icon: const Icon(Icons.arrow_upward_rounded,
-                        size: 18, color: AppColores.marronOscuro),
-                    tooltip: 'Subir orden',
+                    icon: const Icon(
+                      Icons.arrow_upward_rounded,
+                      size: 18,
+                      color: AppColores.marronOscuro,
+                    ),
+                    tooltip: context.tr('plan_subir_orden'),
                     visualDensity: VisualDensity.compact,
                     padding: EdgeInsets.zero,
-                    constraints:
-                        const BoxConstraints(minWidth: 28, minHeight: 28),
+                    constraints: const BoxConstraints(
+                      minWidth: 28,
+                      minHeight: 28,
+                    ),
                     onPressed: onMoverArriba,
                   ),
                 if (onMoverAbajo != null)
                   IconButton(
-                    icon: const Icon(Icons.arrow_downward_rounded,
-                        size: 18, color: AppColores.marronOscuro),
-                    tooltip: 'Bajar orden',
+                    icon: const Icon(
+                      Icons.arrow_downward_rounded,
+                      size: 18,
+                      color: AppColores.marronOscuro,
+                    ),
+                    tooltip: context.tr('plan_bajar_orden'),
                     visualDensity: VisualDensity.compact,
                     padding: EdgeInsets.zero,
-                    constraints:
-                        const BoxConstraints(minWidth: 28, minHeight: 28),
+                    constraints: const BoxConstraints(
+                      minWidth: 28,
+                      minHeight: 28,
+                    ),
                     onPressed: onMoverAbajo,
                   ),
               ],
               IconButton(
-                icon: const Icon(Icons.delete_outline_rounded,
-                    size: 18, color: Color(0xFFE53935)),
+                icon: const Icon(
+                  Icons.delete_outline_rounded,
+                  size: 18,
+                  color: Color(0xFFE53935),
+                ),
                 onPressed: onEliminar,
                 visualDensity: VisualDensity.compact,
                 padding: EdgeInsets.zero,
-                constraints:
-                    const BoxConstraints(minWidth: 28, minHeight: 28),
-                tooltip: 'Quitar destino',
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                tooltip: context.tr('plan_quitar_destino'),
               ),
             ],
           ),
@@ -1539,7 +1604,6 @@ class _MarcadorMapa extends StatelessWidget {
                   ),
           ),
         ),
-        // Punta del pin
         CustomPaint(
           size: const Size(12, 6),
           painter: _PintorPunta(color: color),
@@ -1590,8 +1654,7 @@ class _OverlayCalculo extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const CircularProgressIndicator(
-                  color: AppColores.naranjaBoton),
+              const CircularProgressIndicator(color: AppColores.naranjaBoton),
               const SizedBox(height: 16),
               Text(
                 mensaje,
@@ -1601,10 +1664,13 @@ class _OverlayCalculo extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              const Text(
-                'Consultando OSRM…\nUsando ruta simulada si no responde.',
+              Text(
+                context.tr('plan_overlay_consultando'),
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, color: AppColores.grisTexto),
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: AppColores.grisTexto,
+                ),
               ),
             ],
           ),
@@ -1685,99 +1751,110 @@ class _SelectorDestinoState extends State<_SelectorDestino> {
         top: false,
         child: Column(
           children: [
-          // Handle
-          const SizedBox(height: 8),
-          Container(
-            width: 36,
-            height: 4,
-            decoration: BoxDecoration(
-              color: Colors.grey[300],
-              borderRadius: BorderRadius.circular(2),
+            const SizedBox(height: 8),
+            Container(
+              width: 36,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Colors.grey[300],
+                borderRadius: BorderRadius.circular(2),
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
-          const Text(
-            'Agregar destino',
-            style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.bold,
-              color: AppColores.marronOscuro,
+            const SizedBox(height: 12),
+            Text(
+              context.tr('plan_sel_destino_titulo'),
+              style: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.bold,
+                color: AppColores.marronOscuro,
+              ),
             ),
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'Selecciona un punto turístico de la base de datos',
-            style: TextStyle(fontSize: 12, color: AppColores.grisTexto),
-          ),
-          const SizedBox(height: 12),
-          const Divider(height: 1),
-          Expanded(
-            child: FutureBuilder<List<PuntoItinerario>>(
-              future: _futureDestinos,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(
-                    child: CircularProgressIndicator(
-                      color: AppColores.naranjaBoton,
-                    ),
-                  );
-                }
-
-                final destinos = snapshot.data ?? DestinosPredefinidos.lista;
-
-                if (destinos.isEmpty) {
-                  return const Center(
-                    child: Text('No hay destinos disponibles'),
-                  );
-                }
-
-                return ListView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  itemCount: destinos.length,
-                  itemBuilder: (context, index) {
-                    final punto = destinos[index];
-                    final yaAgregado = widget.destinosYaAgregados.contains(punto.id);
-
-                    return ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: yaAgregado
-                            ? Colors.grey[200]
-                            : AppColores.naranjaBoton.withValues(alpha: 0.12),
-                        child: Icon(
-                          Icons.place_outlined,
-                          color: yaAgregado
-                              ? Colors.grey
-                              : AppColores.naranjaBoton,
-                          size: 20,
-                        ),
+            const SizedBox(height: 4),
+            Text(
+              context.tr('plan_sel_destino_sub'),
+              style: const TextStyle(fontSize: 12, color: AppColores.grisTexto),
+            ),
+            const SizedBox(height: 12),
+            const Divider(height: 1),
+            Expanded(
+              child: FutureBuilder<List<PuntoItinerario>>(
+                future: _futureDestinos,
+                builder: (ctx, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Center(
+                      child: CircularProgressIndicator(
+                        color: AppColores.naranjaBoton,
                       ),
-                      title: Text(
-                        punto.nombre,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          color: yaAgregado
-                              ? Colors.grey
-                              : AppColores.marronOscuro,
-                          fontSize: 14,
-                        ),
-                      ),
-                      subtitle: Text(
-                        punto.descripcion,
-                        style: const TextStyle(
-                            fontSize: 11, color: AppColores.grisTexto),
-                      ),
-                      trailing: yaAgregado
-                          ? const Icon(Icons.check,
-                              color: AppColores.naranjaBoton, size: 18)
-                          : null,
-                      enabled: !yaAgregado,
-                      onTap: yaAgregado ? null : () => widget.onSeleccionar(punto),
                     );
-                  },
-                );
-              },
+                  }
+
+                  final destinos = snapshot.data ?? DestinosPredefinidos.lista;
+
+                  if (destinos.isEmpty) {
+                    return Center(
+                      child: Text(context.tr('plan_sin_destinos_disponibles')),
+                    );
+                  }
+
+                  return ListView.builder(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                    itemCount: destinos.length,
+                    itemBuilder: (ctx, index) {
+                      final punto = destinos[index];
+                      final yaAgregado = widget.destinosYaAgregados.contains(
+                        punto.id,
+                      );
+
+                      return ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: yaAgregado
+                              ? Colors.grey[200]
+                              : AppColores.naranjaBoton.withValues(alpha: 0.12),
+                          child: Icon(
+                            Icons.place_outlined,
+                            color: yaAgregado
+                                ? Colors.grey
+                                : AppColores.naranjaBoton,
+                            size: 20,
+                          ),
+                        ),
+                        title: Text(
+                          punto.nombre,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: yaAgregado
+                                ? Colors.grey
+                                : AppColores.marronOscuro,
+                            fontSize: 14,
+                          ),
+                        ),
+                        subtitle: Text(
+                          punto.descripcion,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: AppColores.grisTexto,
+                          ),
+                        ),
+                        trailing: yaAgregado
+                            ? const Icon(
+                                Icons.check,
+                                color: AppColores.naranjaBoton,
+                                size: 18,
+                              )
+                            : null,
+                        enabled: !yaAgregado,
+                        onTap: yaAgregado
+                            ? null
+                            : () => widget.onSeleccionar(punto),
+                      );
+                    },
+                  );
+                },
+              ),
             ),
-          ),
           ],
         ),
       ),
@@ -1820,9 +1897,9 @@ class _SelectorOrigenState extends State<_SelectorOrigen> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: const Text('Por favor activa el GPS de tu celular en Ajustes.'),
+              content: Text(context.tr('plan_sel_gps_activar')),
               action: SnackBarAction(
-                label: 'Ajustes',
+                label: context.tr('plan_sel_gps_ajustes'),
                 onPressed: () => Geolocator.openLocationSettings(),
               ),
             ),
@@ -1836,29 +1913,35 @@ class _SelectorOrigenState extends State<_SelectorOrigen> {
         permiso = await Geolocator.requestPermission();
       }
 
-      if (permiso == LocationPermission.whileInUse || permiso == LocationPermission.always) {
+      if (permiso == LocationPermission.whileInUse ||
+          permiso == LocationPermission.always) {
         final pos = await Geolocator.getCurrentPosition(
           desiredAccuracy: LocationAccuracy.high,
           timeLimit: const Duration(seconds: 8),
         );
         final puntoGps = PuntoItinerario(
           id: 'origen_gps_real',
-          nombre: 'Mi ubicación actual (GPS en vivo)',
-          descripcion: 'Coordenadas reales: ${pos.latitude.toStringAsFixed(4)}, ${pos.longitude.toStringAsFixed(4)}',
+          nombre: context.tr('plan_sel_gps_nombre'),
+          descripcion: context
+              .tr('plan_sel_gps_desc')
+              .replaceAll(
+                '{coords}',
+                '${pos.latitude.toStringAsFixed(4)}, ${pos.longitude.toStringAsFixed(4)}',
+              ),
           coordenadas: LatLng(pos.latitude, pos.longitude),
           esUbicacionSimulada: false,
         );
         widget.onSeleccionar(puntoGps);
       } else if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Se requiere permiso de ubicación para usar tu GPS.')),
+          SnackBar(content: Text(context.tr('plan_sel_gps_permiso'))),
         );
       }
     } catch (e) {
       debugPrint('[SelectorOrigen] Error al obtener GPS: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No se pudo obtener la posición GPS actual. Intenta nuevamente.')),
+          SnackBar(content: Text(context.tr('plan_sel_gps_error'))),
         );
       }
     } finally {
@@ -1878,126 +1961,152 @@ class _SelectorOrigenState extends State<_SelectorOrigen> {
         top: false,
         child: Column(
           children: [
-          const SizedBox(height: 8),
-          Container(
-            width: 36,
-            height: 4,
-            decoration: BoxDecoration(
-              color: Colors.grey[300],
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-          const SizedBox(height: 12),
-          const Text(
-            'Seleccionar punto de origen',
-            style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.bold,
-              color: AppColores.marronOscuro,
-            ),
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'Elige tu punto de partida o usa tu ubicación GPS en vivo',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12, color: AppColores.grisTexto),
-          ),
-          const SizedBox(height: 12),
-          const Divider(height: 1),
-          // OPCIÓN DESTACADA: GPS REAL EN VIVO
-          ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            leading: CircleAvatar(
-              backgroundColor: const Color(0xFFE3F2FD),
-              child: _obteniendoGps
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF1976D2)),
-                    )
-                  : const Icon(Icons.my_location, color: Color(0xFF1976D2), size: 20),
-            ),
-            title: const Text(
-              'Mi ubicación actual (GPS en tiempo real)',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF1565C0),
-                fontSize: 14,
+            const SizedBox(height: 8),
+            Container(
+              width: 36,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Colors.grey[300],
+                borderRadius: BorderRadius.circular(2),
               ),
             ),
-            subtitle: const Text(
-              'Usar coordenadas satelitales en vivo de tu teléfono',
-              style: TextStyle(fontSize: 11, color: AppColores.grisTexto),
+            const SizedBox(height: 12),
+            Text(
+              context.tr('plan_sel_origen_titulo'),
+              style: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.bold,
+                color: AppColores.marronOscuro,
+              ),
             ),
-            trailing: widget.origenActualId == 'origen_gps_real'
-                ? const Icon(Icons.check_circle, color: Color(0xFF1976D2), size: 20)
-                : const Icon(Icons.chevron_right, color: Colors.grey, size: 20),
-            onTap: _obteniendoGps ? null : _usarUbicacionGpsReal,
-          ),
-          const Divider(height: 1, indent: 16, endIndent: 16),
-          Expanded(
-            child: FutureBuilder<List<PuntoItinerario>>(
-              future: _futureDestinos,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(
-                    child: CircularProgressIndicator(
-                      color: AppColores.naranjaBoton,
+            const SizedBox(height: 4),
+            Text(
+              context.tr('plan_sel_origen_sub'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 12, color: AppColores.grisTexto),
+            ),
+            const SizedBox(height: 12),
+            const Divider(height: 1),
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 4,
+              ),
+              leading: CircleAvatar(
+                backgroundColor: const Color(0xFFE3F2FD),
+                child: _obteniendoGps
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Color(0xFF1976D2),
+                        ),
+                      )
+                    : const Icon(
+                        Icons.my_location,
+                        color: Color(0xFF1976D2),
+                        size: 20,
+                      ),
+              ),
+              title: Text(
+                context.tr('plan_sel_gps_titulo'),
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF1565C0),
+                  fontSize: 14,
+                ),
+              ),
+              subtitle: Text(
+                context.tr('plan_sel_gps_sub'),
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: AppColores.grisTexto,
+                ),
+              ),
+              trailing: widget.origenActualId == 'origen_gps_real'
+                  ? const Icon(
+                      Icons.check_circle,
+                      color: Color(0xFF1976D2),
+                      size: 20,
+                    )
+                  : const Icon(
+                      Icons.chevron_right,
+                      color: Colors.grey,
+                      size: 20,
                     ),
-                  );
-                }
-
-                final lista = snapshot.data ?? DestinosPredefinidos.lista;
-                final opciones = [
-                  DestinosPredefinidos.origenPredeterminado,
-                  ...lista,
-                ];
-
-                return ListView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                  itemCount: opciones.length,
-                  itemBuilder: (context, index) {
-                    final punto = opciones[index];
-                    final esActual = punto.id == widget.origenActualId;
-                    return ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: esActual
-                            ? AppColores.naranjaBoton
-                            : const Color(0xFFFFF3E0),
-                        child: Icon(
-                          Icons.trip_origin,
-                          color: esActual
-                              ? Colors.white
-                              : AppColores.naranjaBoton,
-                          size: 18,
-                        ),
-                      ),
-                      title: Text(
-                        punto.nombre,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          color: AppColores.marronOscuro,
-                          fontSize: 14,
-                        ),
-                      ),
-                      subtitle: Text(
-                        punto.descripcion,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: AppColores.grisTexto,
-                        ),
-                      ),
-                      trailing: esActual
-                          ? const Icon(Icons.check,
-                              color: AppColores.naranjaBoton, size: 18)
-                          : null,
-                      onTap: () => widget.onSeleccionar(punto),
-                    );
-                  },
-                );
-              },
+              onTap: _obteniendoGps ? null : _usarUbicacionGpsReal,
             ),
-          ),
+            const Divider(height: 1, indent: 16, endIndent: 16),
+            Expanded(
+              child: FutureBuilder<List<PuntoItinerario>>(
+                future: _futureDestinos,
+                builder: (ctx, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Center(
+                      child: CircularProgressIndicator(
+                        color: AppColores.naranjaBoton,
+                      ),
+                    );
+                  }
+
+                  final lista = snapshot.data ?? DestinosPredefinidos.lista;
+                  final opciones = [
+                    DestinosPredefinidos.origenPredeterminado,
+                    ...lista,
+                  ];
+
+                  return ListView.builder(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 6,
+                    ),
+                    itemCount: opciones.length,
+                    itemBuilder: (ctx, index) {
+                      final punto = opciones[index];
+                      final esActual = punto.id == widget.origenActualId;
+                      return ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: esActual
+                              ? AppColores.naranjaBoton
+                              : const Color(0xFFFFF3E0),
+                          child: Icon(
+                            Icons.trip_origin,
+                            color: esActual
+                                ? Colors.white
+                                : AppColores.naranjaBoton,
+                            size: 18,
+                          ),
+                        ),
+                        title: Text(
+                          punto.nombre,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: AppColores.marronOscuro,
+                            fontSize: 14,
+                          ),
+                        ),
+                        subtitle: Text(
+                          punto.descripcion,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: AppColores.grisTexto,
+                          ),
+                        ),
+                        trailing: esActual
+                            ? const Icon(
+                                Icons.check,
+                                color: AppColores.naranjaBoton,
+                                size: 18,
+                              )
+                            : null,
+                        onTap: () => widget.onSeleccionar(punto),
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
           ],
         ),
       ),

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../config/navegacion_service.dart';
 import '../config/tema.dart';
+import '../config/traducciones_scope.dart';
 import '../models/usuario_modelo.dart';
 import '../services/auth_service.dart';
 import '../services/sos_service.dart';
@@ -13,10 +14,7 @@ import 'pantalla_reporte_incidencia.dart';
 class PantallaSos extends StatefulWidget {
   final bool mostrarBotonAtras;
 
-  const PantallaSos({
-    super.key,
-    this.mostrarBotonAtras = true,
-  });
+  const PantallaSos({super.key, this.mostrarBotonAtras = true});
 
   @override
   State<PantallaSos> createState() => _PantallaSosState();
@@ -24,18 +22,18 @@ class PantallaSos extends StatefulWidget {
 
 class _PantallaSosState extends State<PantallaSos> {
   final SosService _sosService = SosService();
-  bool _detectorChoqueActivo = false; // R-19: Desactivado por defecto
+  bool _detectorChoqueActivo = false;
 
-  String _motivoSeleccionado = 'accidente en el recorrido turístico';
+  String _motivoSeleccionadoKey = 'sos_motivo_default';
   final TextEditingController _motivoDetalleCtrl = TextEditingController();
 
-  final List<String> _opcionesAccidentes = const [
-    'accidente en tubular / buggy en dunas',
-    'accidente vehicular en carretera',
-    'caída o lesión física grave',
-    'emergencia médica / deshidratación',
-    'varado / extraviado en zona desértica',
-    'emergencia general y auxilio',
+  static const List<String> _opcionesAccidentesKeys = [
+    'sos_motivo_tubular',
+    'sos_motivo_vehicular',
+    'sos_motivo_caida',
+    'sos_motivo_medica',
+    'sos_motivo_varado',
+    'sos_motivo_general',
   ];
 
   void _onToggleDetectorChoque(bool val) {
@@ -45,11 +43,9 @@ class _PantallaSosState extends State<PantallaSos> {
     }
     if (_sosService.contactoPrincipal == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            "⚠️ Configura primero un contacto de confianza antes de activar la detección de impactos (R-19).",
-          ),
-          backgroundColor: Color(0xFFD32F2F),
+        SnackBar(
+          content: Text(context.tr('sos_config_contacto_primero')),
+          backgroundColor: const Color(0xFFD32F2F),
         ),
       );
       return;
@@ -58,26 +54,29 @@ class _PantallaSosState extends State<PantallaSos> {
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.security_rounded, color: Color(0xFFD32F2F)),
-            SizedBox(width: 8),
+            const Icon(Icons.security_rounded, color: Color(0xFFD32F2F)),
+            const SizedBox(width: 8),
             Expanded(
               child: Text(
-                "Monitoreo de Impactos",
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                context.tr('sos_monitoreo_titulo'),
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           ],
         ),
-        content: const Text(
-          "La app utilizará los sensores de aceleración del dispositivo para detectar posibles colisiones o vuelcos en dunas/carretera. Si se detecta un impacto brusco (>5.2g), se despachará una alerta automática a tu contacto de emergencia tras 10 segundos.\n\n¿Deseas activar este monitoreo continuo?",
-          style: TextStyle(fontSize: 13, height: 1.4),
+        content: Text(
+          context.tr('sos_monitoreo_msg'),
+          style: const TextStyle(fontSize: 13, height: 1.4),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text("Cancelar"),
+            child: Text(context.tr('sos_cancelar')),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -88,13 +87,13 @@ class _PantallaSosState extends State<PantallaSos> {
               Navigator.pop(ctx);
               setState(() => _detectorChoqueActivo = true);
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text("✅ Detección de choques e impactos activada."),
-                  backgroundColor: Color(0xFF2E7D32),
+                SnackBar(
+                  content: Text(context.tr('sos_deteccion_activada')),
+                  backgroundColor: const Color(0xFF2E7D32),
                 ),
               );
             },
-            child: const Text("Aceptar y Activar"),
+            child: Text(context.tr('sos_aceptar_activar')),
           ),
         ],
       ),
@@ -109,18 +108,22 @@ class _PantallaSosState extends State<PantallaSos> {
 
   String _obtenerMensajeSos({bool esModoChoque = false}) {
     final usuario = AuthService().usuarioActual;
-    final nombre = usuario != null && !usuario.esInvitado && usuario.fullName.trim().isNotEmpty
+    final nombre =
+        usuario != null &&
+            !usuario.esInvitado &&
+            usuario.fullName.trim().isNotEmpty
         ? usuario.fullName.trim()
-        : 'el usuario registrado';
+        : context.tr('sos_usuario_registrado');
     final telefono = usuario?.phone;
 
     String motivo;
     if (esModoChoque) {
-      motivo = 'un fuerte impacto vehicular o frenado brusco en las dunas de Ica';
+      motivo = context.tr('sos_motivo_choque_auto');
     } else if (_motivoDetalleCtrl.text.trim().isNotEmpty) {
-      motivo = '$_motivoSeleccionado (${_motivoDetalleCtrl.text.trim()})';
+      motivo =
+          '${context.tr(_motivoSeleccionadoKey)} (${_motivoDetalleCtrl.text.trim()})';
     } else {
-      motivo = _motivoSeleccionado;
+      motivo = context.tr(_motivoSeleccionadoKey);
     }
 
     return _sosService.generarMensajeEmergencia(
@@ -136,24 +139,32 @@ class _PantallaSosState extends State<PantallaSos> {
       showDialog(
         context: context,
         builder: (ctx) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: const Row(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          title: Row(
             children: [
-              Icon(Icons.lock_outline_rounded, color: Color(0xFFD32F2F)),
-              SizedBox(width: 8),
+              const Icon(Icons.lock_outline_rounded, color: Color(0xFFD32F2F)),
+              const SizedBox(width: 8),
               Expanded(
-                child: Text('Identificación Requerida', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+                child: Text(
+                  context.tr('sos_identificacion_requerida'),
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
               ),
             ],
           ),
-          content: const Text(
-            'Para emitir alertas SOS y reportes oficiales con tus datos de identidad ante las autoridades de Ica, debes identificarte con tu cuenta de viajero.',
-            style: TextStyle(fontSize: 13, height: 1.35),
+          content: Text(
+            context.tr('sos_identificacion_msg'),
+            style: const TextStyle(fontSize: 13, height: 1.35),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancelar'),
+              child: Text(context.tr('sos_cancelar')),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
@@ -164,10 +175,12 @@ class _PantallaSosState extends State<PantallaSos> {
                 Navigator.pop(ctx);
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => const PantallaLogin(abrirComoModal: true)),
+                  MaterialPageRoute(
+                    builder: (_) => const PantallaLogin(abrirComoModal: true),
+                  ),
                 );
               },
-              child: const Text('Iniciar sesión'),
+              child: Text(context.tr('sos_iniciar_sesion')),
             ),
           ],
         ),
@@ -177,23 +190,22 @@ class _PantallaSosState extends State<PantallaSos> {
     return true;
   }
 
-  /// Registra la alerta SOS en el backend (`sos_reports`) sin bloquear el
-  /// despacho por SMS/WhatsApp (Corrección N.º 10).
-  ///
-  /// Devuelve el resultado para que la UI pueda informar éxito o error.
-  Future<ResultadoRegistroSos> _registrarAlertaEnBackend(
-      {String? motivo}) async {
+  Future<ResultadoRegistroSos> _registrarAlertaEnBackend({
+    String? motivo,
+  }) async {
     final resultado = await _sosService.registrarAlertaSos(
       mensajeAlerta: _obtenerMensajeSos(),
-      motivo: motivo ??
-          '$_motivoSeleccionado${_motivoDetalleCtrl.text.trim().isNotEmpty ? ' (${_motivoDetalleCtrl.text.trim()})' : ''}',
+      motivo:
+          motivo ??
+          '${context.tr(_motivoSeleccionadoKey)}${_motivoDetalleCtrl.text.trim().isNotEmpty ? ' (${_motivoDetalleCtrl.text.trim()})' : ''}',
     );
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          backgroundColor:
-              resultado.exitoso ? const Color(0xFF2E7D32) : const Color(0xFFE65100),
+          backgroundColor: resultado.exitoso
+              ? const Color(0xFF2E7D32)
+              : const Color(0xFFE65100),
           content: Text(resultado.mensaje),
         ),
       );
@@ -226,21 +238,19 @@ class _PantallaSosState extends State<PantallaSos> {
       esModoChoque: esModoChoque,
       onCancelado: () {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Alerta cancelada. No se enviaron mensajes.')),
+          SnackBar(content: Text(context.tr('sos_alerta_cancelada'))),
         );
       },
       onDespachado: () {
-        // Corrección N.º 10: persistir la alerta en `sos_reports` (fire-and-forget
-        // con feedback: el despacho por SMS/WhatsApp ya está en marcha).
         _registrarAlertaEnBackend(
           motivo: esModoChoque
-              ? 'Posible impacto vehicular detectado (modo choque): $_motivoSeleccionado'
+              ? '${context.tr('sos_motivo_choque_modo')}: ${context.tr(_motivoSeleccionadoKey)}'
               : null,
         );
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            backgroundColor: Color(0xFFD32F2F),
-            content: Text('Alerta SOS enviada por SMS silencioso con ubicación GPS.'),
+          SnackBar(
+            backgroundColor: const Color(0xFFD32F2F),
+            content: Text(context.tr('sos_alerta_enviada')),
           ),
         );
       },
@@ -253,13 +263,9 @@ class _PantallaSosState extends State<PantallaSos> {
     _sosService.sincronizarContactosOficiales().then((_) {
       if (mounted) setState(() {});
     });
-    // Revisa si el envío automático de SMS ya está habilitado en este teléfono.
     _sosService.refrescarEstadoSms();
   }
 
-  /// Indicador del estado del envío automático de SMS. Si el permiso no está
-  /// concedido, ofrece activarlo (así funciona en cualquier teléfono, no solo
-  /// en los que ya lo tenían).
   Widget _bannerEnvioAutomatico() {
     return ValueListenableBuilder<bool>(
       valueListenable: _sosService.smsAutomaticoDisponible,
@@ -276,8 +282,11 @@ class _PantallaSosState extends State<PantallaSos> {
           ),
           child: Row(
             children: [
-              Icon(activo ? Icons.bolt : Icons.sms_failed_outlined,
-                  color: color, size: 22),
+              Icon(
+                activo ? Icons.bolt : Icons.sms_failed_outlined,
+                color: color,
+                size: 22,
+              ),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -285,8 +294,8 @@ class _PantallaSosState extends State<PantallaSos> {
                   children: [
                     Text(
                       activo
-                          ? 'Envío automático activado'
-                          : 'Envío automático desactivado',
+                          ? context.tr('sos_envio_activado_titulo')
+                          : context.tr('sos_envio_desactivado_titulo'),
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.bold,
@@ -296,8 +305,8 @@ class _PantallaSosState extends State<PantallaSos> {
                     const SizedBox(height: 2),
                     Text(
                       activo
-                          ? 'El SMS de auxilio se enviará solo, sin pasos extra.'
-                          : 'Sin el permiso de SMS, la alerta abrirá la app de mensajes para enviar a mano.',
+                          ? context.tr('sos_envio_activado_msg')
+                          : context.tr('sos_envio_desactivado_msg'),
                       style: const TextStyle(
                         fontSize: 11,
                         color: AppColores.grisTexto,
@@ -318,15 +327,15 @@ class _PantallaSosState extends State<PantallaSos> {
                     if (!mounted) return;
                     if (!ok) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
+                        SnackBar(
                           content: Text(
-                            'Permiso de SMS no concedido. Actívalo en Ajustes para el envío automático.',
+                            context.tr('sos_permiso_sms_no_concedido'),
                           ),
                         ),
                       );
                     }
                   },
-                  child: const Text('Activar'),
+                  child: Text(context.tr('sos_activar')),
                 ),
               ],
             ],
@@ -339,19 +348,26 @@ class _PantallaSosState extends State<PantallaSos> {
   void _abrirDialogoContacto(BuildContext context, [int? indice]) {
     final contactos = _sosService.contactos;
     final ContactoEmergencia? contactoActual =
-        (indice != null && indice < contactos.length) ? contactos[indice] : null;
+        (indice != null && indice < contactos.length)
+        ? contactos[indice]
+        : null;
     if (contactoActual == null && contactos.length >= SosService.maxContactos) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-              'Puedes registrar hasta ${SosService.maxContactos} contactos de confianza.'),
+            context
+                .tr('sos_max_contactos')
+                .replaceAll('{n}', '${SosService.maxContactos}'),
+          ),
         ),
       );
       return;
     }
-    final nombreCtrl = TextEditingController(text: contactoActual?.nombre ?? '');
+    final nombreCtrl = TextEditingController(
+      text: contactoActual?.nombre ?? '',
+    );
     final telCtrl = TextEditingController(text: contactoActual?.telefono ?? '');
-    final relCtrl = TextEditingController(text: contactoActual?.relacion ?? 'Familiar');
+    final relCtrl = TextEditingController(text: contactoActual?.relacion ?? '');
     final formKey = GlobalKey<FormState>();
 
     showDialog(
@@ -359,7 +375,9 @@ class _PantallaSosState extends State<PantallaSos> {
       builder: (ctx) {
         return AlertDialog(
           backgroundColor: Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
           title: Row(
             children: [
               Container(
@@ -368,12 +386,17 @@ class _PantallaSosState extends State<PantallaSos> {
                   color: const Color(0xFFE53935).withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(Icons.person_add_alt_1, color: Color(0xFFE53935)),
+                child: const Icon(
+                  Icons.person_add_alt_1,
+                  color: Color(0xFFE53935),
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  contactoActual == null ? 'Registrar Contacto' : 'Editar Contacto',
+                  contactoActual == null
+                      ? context.tr('sos_registrar_contacto')
+                      : context.tr('sos_editar_contacto'),
                   style: const TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
@@ -389,37 +412,45 @@ class _PantallaSosState extends State<PantallaSos> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text(
-                    'Este contacto recibirá tu alerta y ubicación en caso de emergencia durante tu viaje por Ica.',
-                    style: TextStyle(fontSize: 13, color: AppColores.grisTexto),
+                  Text(
+                    context.tr('sos_contacto_info'),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: AppColores.grisTexto,
+                    ),
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
                     controller: nombreCtrl,
                     decoration: InputDecoration(
-                      labelText: 'Nombre y apellido',
+                      labelText: context.tr('sos_nombre_apellido'),
                       prefixIcon: const Icon(Icons.person_outline),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
-                    validator: (v) =>
-                        (v == null || v.trim().isEmpty) ? 'Ingresa el nombre del contacto' : null,
+                    validator: (v) => (v == null || v.trim().isEmpty)
+                        ? context.tr('sos_error_nombre_contacto')
+                        : null,
                   ),
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: telCtrl,
                     keyboardType: TextInputType.phone,
                     decoration: InputDecoration(
-                      labelText: 'Número telefónico',
+                      labelText: context.tr('sos_numero_telefonico'),
                       hintText: '+51 987654321',
                       prefixIcon: const Icon(Icons.phone_outlined),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
                     validator: (v) {
                       if (v == null || v.trim().isEmpty) {
-                        return 'Ingresa un número de teléfono';
+                        return context.tr('sos_error_numero_telefono');
                       }
                       if (v.trim().length < 6) {
-                        return 'Número telefónico inválido';
+                        return context.tr('sos_error_numero_invalido');
                       }
                       return null;
                     },
@@ -428,10 +459,12 @@ class _PantallaSosState extends State<PantallaSos> {
                   TextFormField(
                     controller: relCtrl,
                     decoration: InputDecoration(
-                      labelText: 'Parentesco o relación',
-                      hintText: 'Ej. Madre, Amigo/a, Pareja',
+                      labelText: context.tr('sos_parentesco'),
+                      hintText: context.tr('sos_parentesco_hint'),
                       prefixIcon: const Icon(Icons.people_outline),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
                   ),
                 ],
@@ -441,13 +474,18 @@ class _PantallaSosState extends State<PantallaSos> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancelar', style: TextStyle(color: AppColores.grisTexto)),
+              child: Text(
+                context.tr('sos_cancelar'),
+                style: const TextStyle(color: AppColores.grisTexto),
+              ),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFFE53935),
                 foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
               ),
               onPressed: () {
                 if (formKey.currentState?.validate() ?? false) {
@@ -459,14 +497,14 @@ class _PantallaSosState extends State<PantallaSos> {
                   );
                   Navigator.pop(ctx);
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Contacto de emergencia guardado correctamente.'),
+                    SnackBar(
+                      content: Text(context.tr('sos_contacto_guardado')),
                       backgroundColor: Colors.green,
                     ),
                   );
                 }
               },
-              child: const Text('Guardar'),
+              child: Text(context.tr('sos_guardar')),
             ),
           ],
         );
@@ -487,7 +525,9 @@ class _PantallaSosState extends State<PantallaSos> {
       builder: (ctx) {
         return AlertDialog(
           backgroundColor: Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
           title: Row(
             children: [
               Container(
@@ -496,13 +536,16 @@ class _PantallaSosState extends State<PantallaSos> {
                   color: AppColores.naranjaBoton.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(Icons.phone_android_rounded, color: AppColores.naranjaBoton),
+                child: const Icon(
+                  Icons.phone_android_rounded,
+                  color: AppColores.naranjaBoton,
+                ),
               ),
               const SizedBox(width: 12),
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Mi Teléfono Propio',
-                  style: TextStyle(
+                  context.tr('sos_mi_telefono_titulo'),
+                  style: const TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
                     color: AppColores.marronOscuro,
@@ -518,21 +561,28 @@ class _PantallaSosState extends State<PantallaSos> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Registra tu número de celular propio para que tu contacto y rescatistas sepan a qué número llamarte.',
-                    style: TextStyle(fontSize: 13, color: AppColores.grisTexto, height: 1.3),
+                  Text(
+                    context.tr('sos_mi_telefono_info'),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: AppColores.grisTexto,
+                      height: 1.3,
+                    ),
                   ),
                   const SizedBox(height: 16),
                   if (usuario == null || usuario.esInvitado) ...[
                     TextFormField(
                       controller: nombreCtrl,
                       decoration: InputDecoration(
-                        labelText: 'Tu nombre completo',
+                        labelText: context.tr('sos_tu_nombre_completo'),
                         prefixIcon: const Icon(Icons.person_outline),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
-                      validator: (v) =>
-                          (v == null || v.trim().isEmpty) ? 'Ingresa tu nombre' : null,
+                      validator: (v) => (v == null || v.trim().isEmpty)
+                          ? context.tr('sos_error_tu_nombre')
+                          : null,
                     ),
                     const SizedBox(height: 12),
                   ],
@@ -540,40 +590,49 @@ class _PantallaSosState extends State<PantallaSos> {
                     controller: telCtrl,
                     keyboardType: TextInputType.phone,
                     decoration: InputDecoration(
-                      labelText: 'Tu número de teléfono celular',
+                      labelText: context.tr('sos_tu_numero_celular'),
                       hintText: '+51 987 654 321',
                       prefixIcon: const Icon(Icons.phone_outlined),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
                     validator: (v) {
                       if (v == null || v.trim().isEmpty) {
-                        return 'Ingresa tu número celular';
+                        return context.tr('sos_error_tu_numero');
                       }
                       if (v.trim().length < 6) {
-                        return 'Número telefónico inválido';
+                        return context.tr('sos_error_numero_invalido');
                       }
                       return null;
                     },
                   ),
-              ],
+                ],
+              ),
             ),
-          ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancelar', style: TextStyle(color: AppColores.grisTexto)),
+              child: Text(
+                context.tr('sos_cancelar'),
+                style: const TextStyle(color: AppColores.grisTexto),
+              ),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColores.naranjaBoton,
                 foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
               ),
               onPressed: () async {
                 if (formKey.currentState?.validate() ?? false) {
                   await AuthService().actualizarPerfil(
-                    fullName: (usuario == null || usuario.esInvitado) && nombreCtrl.text.trim().isNotEmpty
+                    fullName:
+                        (usuario == null || usuario.esInvitado) &&
+                            nombreCtrl.text.trim().isNotEmpty
                         ? nombreCtrl.text.trim()
                         : null,
                     phone: telCtrl.text.trim(),
@@ -582,15 +641,15 @@ class _PantallaSosState extends State<PantallaSos> {
                   if (context.mounted) {
                     setState(() {});
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Número propio registrado en tu perfil de viajero.'),
-                        backgroundColor: Color(0xFF2E7D32),
+                      SnackBar(
+                        content: Text(context.tr('sos_numero_registrado')),
+                        backgroundColor: const Color(0xFF2E7D32),
                       ),
                     );
                   }
                 }
               },
-              child: const Text('Guardar'),
+              child: Text(context.tr('sos_guardar')),
             ),
           ],
         );
@@ -598,7 +657,6 @@ class _PantallaSosState extends State<PantallaSos> {
     );
   }
 
-  /// Abre la hoja con las vías de despacho manual (WhatsApp, SMS, llamada).
   Future<void> _ejecutarAccionSos() async {
     if (!_verificarAutenticacionOpcion()) return;
     final contacto = _sosService.contactoPrincipal;
@@ -607,25 +665,36 @@ class _PantallaSosState extends State<PantallaSos> {
       showDialog(
         context: context,
         builder: (ctx) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: const Row(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          title: Row(
             children: [
-              Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 28),
-              SizedBox(width: 8),
-              Text('Sin contacto registrado'),
+              const Icon(
+                Icons.warning_amber_rounded,
+                color: Colors.orange,
+                size: 28,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(context.tr('sos_contacto_requerido_titulo')),
+              ),
             ],
           ),
-          content: const Text(
-            'Antes de preparar la alerta SOS, registra un contacto de confianza (familiar o amigo) que pueda asistirte.',
-          ),
+          content: Text(context.tr('sos_contacto_requerido_msg')),
           actions: [
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFE53935)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFE53935),
+              ),
               onPressed: () {
                 Navigator.pop(ctx);
                 _abrirDialogoContacto(context);
               },
-              child: const Text('Registrar contacto ahora', style: TextStyle(color: Colors.white)),
+              child: Text(
+                context.tr('sos_registrar_contacto_ahora'),
+                style: const TextStyle(color: Colors.white),
+              ),
             ),
           ],
         ),
@@ -633,20 +702,16 @@ class _PantallaSosState extends State<PantallaSos> {
       return;
     }
 
-    // Obtener ubicación GPS real satelital si el permiso está activo
     if (_sosService.permisoUbicacionConcedido.value) {
       await _sosService.actualizarUbicacionReal();
       if (mounted) setState(() {});
     }
 
     final mensaje = _obtenerMensajeSos(esModoChoque: false);
-
-    // Copiar al portapapeles como respaldo
     Clipboard.setData(ClipboardData(text: mensaje));
 
     if (!mounted) return;
 
-    // Mostrar modal interactivo con acciones en 1 solo toque
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -664,102 +729,115 @@ class _PantallaSosState extends State<PantallaSos> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.grey[300],
-                    borderRadius: BorderRadius.circular(2),
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.grey[300],
+                      borderRadius: BorderRadius.circular(2),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFFFEBEE),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.shield_outlined,
-                      color: Color(0xFFD32F2F),
-                      size: 26,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Enviar alerta SOS',
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.bold,
-                            color: AppColores.marronOscuro,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          contactos.length > 1
-                              ? 'Se avisará a tus ${contactos.length} contactos de confianza'
-                              : 'Contacto: ${contacto.nombre} (${contacto.telefono})',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: AppColores.grisTexto,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              // Estado de ubicación GPS real capturada (Reemplaza el texto largo)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE8F5E9),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFA5D6A7)),
-                ),
-                child: Row(
+                const SizedBox(height: 14),
+                Row(
                   children: [
-                    const Icon(Icons.gps_fixed, color: Color(0xFF2E7D32), size: 20),
-                    const SizedBox(width: 10),
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFFFEBEE),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.shield_outlined,
+                        color: Color(0xFFD32F2F),
+                        size: 26,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'Coordenadas GPS y Enlace de Mapa Listos',
-                            style: TextStyle(
-                              fontSize: 12,
+                          Text(
+                            context.tr('sos_enviar_alerta'),
+                            style: const TextStyle(
+                              fontSize: 17,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFF1B5E20),
+                              color: AppColores.marronOscuro,
                             ),
                           ),
+                          const SizedBox(height: 2),
                           Text(
-                            _sosService.permisoUbicacionConcedido.value
-                                ? 'Ubicación satelital en vivo lista para despacho inmediato'
-                                : 'Aviso: Ubicación satelital no concedida',
-                            style: const TextStyle(fontSize: 11, color: Color(0xFF2E7D32)),
+                            contactos.length > 1
+                                ? context
+                                      .tr('sos_se_avisara_contactos')
+                                      .replaceAll('{n}', '${contactos.length}')
+                                : context
+                                      .tr('sos_contacto_label')
+                                      .replaceAll('{nombre}', contacto.nombre)
+                                      .replaceAll(
+                                        '{telefono}',
+                                        contacto.telefono,
+                                      ),
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColores.grisTexto,
+                            ),
                           ),
                         ],
                       ),
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 14),
-
-              // BOTÓN PRINCIPAL: envío automático (WhatsApp + SMS).
-              // Row + Expanded en vez de ElevatedButton.icon: el texto de dos
-              // líneas dentro de un botón no tiene ancho máximo y se desborda.
-              SizedBox(
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE8F5E9),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFA5D6A7)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.gps_fixed,
+                        color: Color(0xFF2E7D32),
+                        size: 20,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              context.tr('sos_coords_listas'),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF1B5E20),
+                              ),
+                            ),
+                            Text(
+                              _sosService.permisoUbicacionConcedido.value
+                                  ? context.tr('sos_coords_en_vivo')
+                                  : context.tr('sos_coords_no_concedidas'),
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: Color(0xFF2E7D32),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
@@ -769,41 +847,44 @@ class _PantallaSosState extends State<PantallaSos> {
                         horizontal: 14,
                         vertical: 14,
                       ),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
                       elevation: 3,
                     ),
                     onPressed: () async {
                       Navigator.pop(ctx);
                       Clipboard.setData(ClipboardData(text: mensaje));
-                      // Corrección N.º 10: registrar la alerta en `sos_reports`.
                       _registrarAlertaEnBackend();
-                      // Multi-contacto: SMS a todos + WhatsApp al principal,
-                      // y registra el reporte en el backend (Corrección N° 7).
                       await _sosService.enviarAlertaAutomatica(
                         mensaje: mensaje,
                         descripcionAccidente: _motivoDetalleCtrl.text,
                       );
                     },
-                    child: const Row(
+                    child: Row(
                       children: [
-                        Icon(Icons.flash_on, size: 24, color: Colors.yellowAccent),
-                        SizedBox(width: 10),
+                        const Icon(
+                          Icons.flash_on,
+                          size: 24,
+                          color: Colors.yellowAccent,
+                        ),
+                        const SizedBox(width: 10),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
-                                'Enviar ahora por WhatsApp y SMS',
-                                style: TextStyle(
+                                context.tr('sos_enviar_whatsapp_sms'),
+                                style: const TextStyle(
                                   fontWeight: FontWeight.bold,
                                   fontSize: 14,
                                 ),
                               ),
-                              SizedBox(height: 2),
+                              const SizedBox(height: 2),
                               Text(
-                                'SMS a todos tus contactos y WhatsApp al principal',
-                                style: TextStyle(
+                                context.tr('sos_enviar_whatsapp_sms_sub'),
+                                style: const TextStyle(
                                   fontSize: 11,
                                   height: 1.25,
                                   color: Colors.white70,
@@ -817,8 +898,6 @@ class _PantallaSosState extends State<PantallaSos> {
                   ),
                 ),
                 const SizedBox(height: 10),
-
-                // VÍAS INDIVIDUALES EN PARALELO
                 Row(
                   children: [
                     Expanded(
@@ -827,13 +906,20 @@ class _PantallaSosState extends State<PantallaSos> {
                           backgroundColor: const Color(0xFF25D366),
                           foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
                         icon: const Icon(Icons.chat_bubble_outline, size: 18),
-                        label: const Text('WhatsApp', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                        label: Text(
+                          context.tr('sos_whatsapp'),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
+                        ),
                         onPressed: () async {
                           Navigator.pop(ctx);
-                          // Corrección N.º 10 y N.º 7: registrar también el despacho manual en BD.
                           _registrarAlertaEnBackend();
                           await _sosService.abrirWhatsApp(
                             telefono: contacto.telefono,
@@ -849,13 +935,20 @@ class _PantallaSosState extends State<PantallaSos> {
                           backgroundColor: const Color(0xFF1976D2),
                           foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
                         icon: const Icon(Icons.sms_outlined, size: 18),
-                        label: const Text('SMS', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                        label: Text(
+                          context.tr('sos_sms'),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
+                        ),
                         onPressed: () async {
                           Navigator.pop(ctx);
-                          // Corrección N.º 10 y N.º 7: registrar también el despacho manual en BD.
                           _registrarAlertaEnBackend();
                           await _sosService.abrirSms(
                             telefono: contacto.telefono,
@@ -867,20 +960,25 @@ class _PantallaSosState extends State<PantallaSos> {
                   ],
                 ),
                 const SizedBox(height: 10),
-
-                // BOTÓN DE LLAMADA DIRECTA AL CONTACTO
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
                       foregroundColor: const Color(0xFF2E7D32),
-                      side: const BorderSide(color: Color(0xFF2E7D32), width: 1.5),
+                      side: const BorderSide(
+                        color: Color(0xFF2E7D32),
+                        width: 1.5,
+                      ),
                       padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
                     icon: const Icon(Icons.phone),
                     label: Text(
-                      'Llamar a ${contacto.nombre}',
+                      context
+                          .tr('sos_llamar_a')
+                          .replaceAll('{nombre}', contacto.nombre),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -890,20 +988,31 @@ class _PantallaSosState extends State<PantallaSos> {
                     },
                   ),
                 ),
-
-              const SizedBox(height: 10),
-              Center(
-                child: TextButton.icon(
-                  icon: const Icon(Icons.copy, size: 16, color: AppColores.grisTexto),
-                  label: const Text('Copiar texto manualmente', style: TextStyle(fontSize: 12, color: AppColores.grisTexto)),
-                  onPressed: () {
-                    Clipboard.setData(ClipboardData(text: mensaje));
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Mensaje copiado al portapapeles.')),
-                    );
-                  },
+                const SizedBox(height: 10),
+                Center(
+                  child: TextButton.icon(
+                    icon: const Icon(
+                      Icons.copy,
+                      size: 16,
+                      color: AppColores.grisTexto,
+                    ),
+                    label: Text(
+                      context.tr('sos_copiar_manual'),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColores.grisTexto,
+                      ),
+                    ),
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: mensaje));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(context.tr('sos_mensaje_copiado')),
+                        ),
+                      );
+                    },
+                  ),
                 ),
-              ),
               ],
             ),
           ),
@@ -919,14 +1028,16 @@ class _PantallaSosState extends State<PantallaSos> {
       body: SafeArea(
         child: Column(
           children: [
-            // Cabecera superior
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
               child: Row(
                 children: [
                   if (widget.mostrarBotonAtras)
                     IconButton(
-                      icon: const Icon(Icons.arrow_back, color: AppColores.marronOscuro),
+                      icon: const Icon(
+                        Icons.arrow_back,
+                        color: AppColores.marronOscuro,
+                      ),
                       onPressed: () {
                         if (Navigator.canPop(context)) {
                           Navigator.pop(context);
@@ -937,11 +1048,11 @@ class _PantallaSosState extends State<PantallaSos> {
                     )
                   else
                     const SizedBox(width: 48),
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'Asistencia y SOS',
+                      context.tr('sos_titulo'),
                       textAlign: TextAlign.center,
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.bold,
                         color: AppColores.marronOscuro,
@@ -949,18 +1060,22 @@ class _PantallaSosState extends State<PantallaSos> {
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.help_outline, color: AppColores.marronOscuro),
+                    icon: const Icon(
+                      Icons.help_outline,
+                      color: AppColores.marronOscuro,
+                    ),
                     onPressed: () => _mostrarModalInfoTecnica(context),
                   ),
                 ],
               ),
             ),
-
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 6,
+                ),
                 children: [
-                  // Banner de emergencia activo
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
@@ -980,14 +1095,18 @@ class _PantallaSosState extends State<PantallaSos> {
                     ),
                     child: Column(
                       children: [
-                        const Row(
+                        Row(
                           children: [
-                            Icon(Icons.shield, color: Colors.white, size: 28),
-                            SizedBox(width: 10),
+                            const Icon(
+                              Icons.shield,
+                              color: Colors.white,
+                              size: 28,
+                            ),
+                            const SizedBox(width: 10),
                             Expanded(
                               child: Text(
-                                'Botón de Emergencia Ika',
-                                style: TextStyle(
+                                context.tr('sos_boton_emergencia'),
+                                style: const TextStyle(
                                   color: Colors.white,
                                   fontSize: 18,
                                   fontWeight: FontWeight.bold,
@@ -997,9 +1116,12 @@ class _PantallaSosState extends State<PantallaSos> {
                           ],
                         ),
                         const SizedBox(height: 8),
-                        const Text(
-                          'Prepara una alerta instantánea con tus coordenadas en Ica para tu contacto de confianza y autoridades.',
-                          style: TextStyle(color: Colors.white70, fontSize: 13),
+                        Text(
+                          context.tr('sos_boton_emergencia_msg'),
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 13,
+                          ),
                         ),
                         const SizedBox(height: 16),
                         SizedBox(
@@ -1014,16 +1136,21 @@ class _PantallaSosState extends State<PantallaSos> {
                               ),
                               elevation: 2,
                             ),
-                            icon: const Icon(Icons.warning_amber_rounded, color: Color(0xFFD32F2F), size: 24),
-                            label: const Text(
-                              'ACTIVAR SOS DE EMERGENCIA',
-                              style: TextStyle(
+                            icon: const Icon(
+                              Icons.warning_amber_rounded,
+                              color: Color(0xFFD32F2F),
+                              size: 24,
+                            ),
+                            label: Text(
+                              context.tr('sos_activar_emergencia'),
+                              style: const TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.bold,
                                 letterSpacing: 0.5,
                               ),
                             ),
-                            onPressed: () => _iniciarCuentaRegresivaSos(esModoChoque: false),
+                            onPressed: () =>
+                                _iniciarCuentaRegresivaSos(esModoChoque: false),
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -1041,10 +1168,10 @@ class _PantallaSosState extends State<PantallaSos> {
                               ),
                             ),
                             icon: const Icon(Icons.touch_app, size: 17),
-                            label: const Text(
-                              'Opciones manuales',
+                            label: Text(
+                              context.tr('sos_opciones_manuales'),
                               textAlign: TextAlign.center,
-                              style: TextStyle(
+                              style: const TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -1055,19 +1182,17 @@ class _PantallaSosState extends State<PantallaSos> {
                       ],
                     ),
                   ),
-
                   const SizedBox(height: 12),
-
                   _bannerEnvioAutomatico(),
-
                   const SizedBox(height: 14),
-
-                  // TARJETA DE REPORTE DE INCIDENCIAS Y FISCALIZACIÓN DIRCETUR (RF-05)
+                  // TARJETA REPORTE DIRCETUR
                   Container(
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFFC62828).withValues(alpha: 0.2)),
+                      border: Border.all(
+                        color: const Color(0xFFC62828).withValues(alpha: 0.2),
+                      ),
                       boxShadow: [
                         BoxShadow(
                           color: Colors.black.withValues(alpha: 0.04),
@@ -1084,7 +1209,9 @@ class _PantallaSosState extends State<PantallaSos> {
                         onTap: () {
                           Navigator.push(
                             context,
-                            MaterialPageRoute(builder: (_) => const PantallaReporteIncidencia()),
+                            MaterialPageRoute(
+                              builder: (_) => const PantallaReporteIncidencia(),
+                            ),
                           );
                         },
                         child: Padding(
@@ -1094,43 +1221,53 @@ class _PantallaSosState extends State<PantallaSos> {
                               Container(
                                 padding: const EdgeInsets.all(10),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFC62828).withValues(alpha: 0.1),
+                                  color: const Color(0xFFC62828)
+                                      .withValues(alpha: 0.1),
                                   borderRadius: BorderRadius.circular(12),
                                 ),
-                                child: const Icon(Icons.campaign_outlined, color: Color(0xFFC62828), size: 26),
+                                child: const Icon(
+                                  Icons.campaign_outlined,
+                                  color: Color(0xFFC62828),
+                                  size: 26,
+                                ),
                               ),
                               const SizedBox(width: 12),
-                              const Expanded(
+                              Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'Reportar Incidencia o Informalidad',
-                                      style: TextStyle(
+                                      context.tr('sos_reportar_incidencia'),
+                                      style: const TextStyle(
                                         fontSize: 14,
                                         fontWeight: FontWeight.bold,
                                         color: AppColores.marronOscuro,
                                       ),
                                     ),
-                                    SizedBox(height: 2),
+                                    const SizedBox(height: 2),
                                     Text(
-                                      'Formulario formal para DIRCETUR Ica (RN-04 / RF-05)',
-                                      style: TextStyle(fontSize: 11, color: AppColores.grisTexto),
+                                      context.tr('sos_reportar_incidencia_sub'),
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        color: AppColores.grisTexto,
+                                      ),
                                     ),
                                   ],
                                 ),
                               ),
-                              const Icon(Icons.arrow_forward_ios, size: 16, color: Color(0xFFC62828)),
+                              const Icon(
+                                Icons.arrow_forward_ios,
+                                size: 16,
+                                color: Color(0xFFC62828),
+                              ),
                             ],
                           ),
                         ),
                       ),
                     ),
                   ),
-
                   const SizedBox(height: 16),
-
-                  // TARJETA DE DETECCIÓN INTELIGENTE DE CHOQUES Y CAÍDAS
+                  // TARJETA DETECCIÓN DE CHOQUES
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
@@ -1175,9 +1312,9 @@ class _PantallaSosState extends State<PantallaSos> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Text(
-                                    'Detección de Choques e Impactos',
-                                    style: TextStyle(
+                                  Text(
+                                    context.tr('sos_deteccion_titulo'),
+                                    style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 14,
                                       color: AppColores.marronOscuro,
@@ -1185,8 +1322,8 @@ class _PantallaSosState extends State<PantallaSos> {
                                   ),
                                   Text(
                                     _detectorChoqueActivo
-                                        ? 'Monitoreo activo para tubulares / auto'
-                                        : 'Monitoreo pausado',
+                                        ? context.tr('sos_deteccion_activa')
+                                        : context.tr('sos_deteccion_pausada'),
                                     style: TextStyle(
                                       fontSize: 11,
                                       color: _detectorChoqueActivo
@@ -1205,9 +1342,13 @@ class _PantallaSosState extends State<PantallaSos> {
                           ],
                         ),
                         const SizedBox(height: 8),
-                        const Text(
-                          'Si el vehículo sufre una desaceleración extrema o impacto en las dunas, se activará una alarma con 10s de espera para despachar auxilio por SMS satelital y llamada sin intervención humana.',
-                          style: TextStyle(fontSize: 11, color: AppColores.grisTexto, height: 1.35),
+                        Text(
+                          context.tr('sos_deteccion_msg'),
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: AppColores.grisTexto,
+                            height: 1.35,
+                          ),
                         ),
                         const SizedBox(height: 12),
                         SizedBox(
@@ -1221,38 +1362,32 @@ class _PantallaSosState extends State<PantallaSos> {
                                 borderRadius: BorderRadius.circular(10),
                               ),
                             ),
-                            icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                            label: const Text(
-                              'Simular Choque (Probar flujo automático 10s)',
-                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                            icon: const Icon(
+                              Icons.play_arrow_rounded,
+                              size: 18,
                             ),
-                            onPressed: () => _iniciarCuentaRegresivaSos(esModoChoque: true),
+                            label: Text(
+                              context.tr('sos_simular_choque'),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            onPressed: () =>
+                                _iniciarCuentaRegresivaSos(esModoChoque: true),
                           ),
                         ),
                       ],
                     ),
                   ),
-
                   const SizedBox(height: 16),
-
-                  // Sección Contacto de Confianza y Remitente Propio
                   _seccionContacto(context),
-
                   const SizedBox(height: 16),
-
-                  // Sección Permiso de Ubicación
                   _seccionUbicacion(),
-
                   const SizedBox(height: 16),
-
-                  // Vista previa del mensaje
                   _seccionVistaPreviaMensaje(),
-
                   const SizedBox(height: 16),
-
-                  // Números Oficiales de Emergencia en Perú / Ica
                   _seccionNumerosOficiales(context),
-
                   const SizedBox(height: 24),
                 ],
               ),
@@ -1293,7 +1428,7 @@ class _PantallaSosState extends State<PantallaSos> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Contactos de confianza (${contactos.length}/${SosService.maxContactos})',
+                      '${context.tr('sos_contactos_confianza')} (${contactos.length}/${SosService.maxContactos})',
                       style: const TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.bold,
@@ -1309,7 +1444,7 @@ class _PantallaSosState extends State<PantallaSos> {
                         padding: const EdgeInsets.symmetric(horizontal: 4),
                       ),
                       icon: const Icon(Icons.add, size: 16),
-                      label: const Text('Agregar'),
+                      label: Text(context.tr('sos_agregar')),
                       onPressed: () => _abrirDialogoContacto(context),
                     ),
                 ],
@@ -1351,18 +1486,20 @@ class _PantallaSosState extends State<PantallaSos> {
                               ),
                               Text(
                                 i == 0
-                                    ? '${contactos[i].telefono} • Principal'
+                                    ? '${contactos[i].telefono} • ${context.tr('sos_principal')}'
                                     : '${contactos[i].telefono} • ${contactos[i].relacion}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                    fontSize: 12, color: AppColores.grisTexto),
+                                  fontSize: 12,
+                                  color: AppColores.grisTexto,
+                                ),
                               ),
                             ],
                           ),
                         ),
                         PopupMenuButton<String>(
-                          tooltip: 'Opciones del contacto',
+                          tooltip: context.tr('sos_opciones_contacto'),
                           icon: const Icon(Icons.more_vert, color: Colors.grey),
                           onSelected: (accion) {
                             if (accion == 'editar') {
@@ -1374,60 +1511,83 @@ class _PantallaSosState extends State<PantallaSos> {
                             }
                           },
                           itemBuilder: (_) => [
-                            const PopupMenuItem(
-                                value: 'editar', child: Text('Editar')),
+                            PopupMenuItem(
+                              value: 'editar',
+                              child: Text(context.tr('sos_editar')),
+                            ),
                             if (i > 0)
-                              const PopupMenuItem(
-                                  value: 'principal',
-                                  child: Text('Marcar como principal')),
-                            const PopupMenuItem(
-                                value: 'eliminar', child: Text('Eliminar')),
+                              PopupMenuItem(
+                                value: 'principal',
+                                child: Text(context.tr('sos_marcar_principal')),
+                              ),
+                            PopupMenuItem(
+                              value: 'eliminar',
+                              child: Text(context.tr('sos_eliminar')),
+                            ),
                           ],
                         ),
                       ],
                     ),
                   ),
                 if (contactos.length > 1)
-                  const Text(
-                    'La alerta llega por SMS a todos. El principal recibe además la llamada y el WhatsApp.',
-                    style: TextStyle(fontSize: 11, color: AppColores.grisTexto),
+                  Text(
+                    context.tr('sos_multiples_contactos'),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: AppColores.grisTexto,
+                    ),
                   ),
               ] else ...[
-                const Row(
+                Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.warning_amber_rounded, size: 18, color: Color(0xFFE65100)),
-                    SizedBox(width: 6),
+                    const Icon(
+                      Icons.warning_amber_rounded,
+                      size: 18,
+                      color: Color(0xFFE65100),
+                    ),
+                    const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        'No tienes contactos registrados. Agrega al menos uno para enviar alertas de emergencia.',
-                        style: TextStyle(fontSize: 13, color: Color(0xFFE65100)),
+                        context.tr('sos_sin_contactos'),
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: Color(0xFFE65100),
+                        ),
                       ),
                     ),
                   ],
                 ),
               ],
-
               const Divider(height: 20),
-
-              // 2. Mi Número Propio (Remitente Registrado)
               ValueListenableBuilder<UsuarioModelo?>(
                 valueListenable: AuthService().usuarioNotifier,
                 builder: (context, usuario, _) {
-                  final tieneNombre = usuario != null && !usuario.esInvitado && usuario.fullName.trim().isNotEmpty;
-                  final tieneTelefono = usuario?.phone != null && usuario!.phone!.trim().isNotEmpty;
+                  final tieneNombre =
+                      usuario != null &&
+                      !usuario.esInvitado &&
+                      usuario.fullName.trim().isNotEmpty;
+                  final tieneTelefono =
+                      usuario?.phone != null &&
+                      usuario!.phone!.trim().isNotEmpty;
 
                   return Row(
                     children: [
                       Container(
                         padding: const EdgeInsets.all(6),
                         decoration: BoxDecoration(
-                          color: tieneTelefono ? const Color(0xFFE8F5E9) : Colors.orange.withValues(alpha: 0.15),
+                          color: tieneTelefono
+                              ? const Color(0xFFE8F5E9)
+                              : Colors.orange.withValues(alpha: 0.15),
                           shape: BoxShape.circle,
                         ),
                         child: Icon(
-                          tieneTelefono ? Icons.phone_android : Icons.phone_android_outlined,
-                          color: tieneTelefono ? const Color(0xFF2E7D32) : Colors.deepOrange,
+                          tieneTelefono
+                              ? Icons.phone_android
+                              : Icons.phone_android_outlined,
+                          color: tieneTelefono
+                              ? const Color(0xFF2E7D32)
+                              : Colors.deepOrange,
                           size: 16,
                         ),
                       ),
@@ -1437,7 +1597,9 @@ class _PantallaSosState extends State<PantallaSos> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              tieneNombre ? 'Remitente: ${usuario.fullName}' : 'Mi Número Propio (Remitente)',
+                              tieneNombre
+                                  ? '${context.tr('sos_remitente')}: ${usuario.fullName}'
+                                  : context.tr('sos_mi_numero_remitente'),
                               style: const TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.bold,
@@ -1446,11 +1608,13 @@ class _PantallaSosState extends State<PantallaSos> {
                             ),
                             Text(
                               tieneTelefono
-                                  ? 'Mi número: ${usuario.phone}'
-                                  : 'Sin número propio registrado',
+                                  ? '${context.tr('sos_mi_numero')}: ${usuario.phone}'
+                                  : context.tr('sos_sin_numero'),
                               style: TextStyle(
                                 fontSize: 11,
-                                color: tieneTelefono ? const Color(0xFF2E7D32) : const Color(0xFFE65100),
+                                color: tieneTelefono
+                                    ? const Color(0xFF2E7D32)
+                                    : const Color(0xFFE65100),
                               ),
                             ),
                           ],
@@ -1463,7 +1627,9 @@ class _PantallaSosState extends State<PantallaSos> {
                         ),
                         onPressed: () => _abrirDialogoMiTelefono(context),
                         child: Text(
-                          tieneTelefono ? 'Cambiar' : 'Registrar',
+                          tieneTelefono
+                              ? context.tr('sos_cambiar')
+                              : context.tr('sos_registrar'),
                           style: const TextStyle(fontSize: 12),
                         ),
                       ),
@@ -1494,15 +1660,19 @@ class _PantallaSosState extends State<PantallaSos> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Row(
                       children: [
-                        Icon(Icons.location_on_outlined, color: AppColores.marronOscuro, size: 20),
-                        SizedBox(width: 8),
+                        const Icon(
+                          Icons.location_on_outlined,
+                          color: AppColores.marronOscuro,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 8),
                         Flexible(
                           child: Text(
-                            'Ubicación en el Mensaje',
-                            style: TextStyle(
+                            context.tr('sos_ubicacion_mensaje'),
+                            style: const TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.bold,
                               color: AppColores.marronOscuro,
@@ -1525,26 +1695,36 @@ class _PantallaSosState extends State<PantallaSos> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.check_circle, color: Colors.green, size: 16),
+                    const Icon(
+                      Icons.check_circle,
+                      color: Colors.green,
+                      size: 16,
+                    ),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        'Ubicación GPS activa: ${_sosService.lugarReferencia} (${_sosService.latitudActual}, ${_sosService.longitudActual})',
-                        style: const TextStyle(fontSize: 12, color: Colors.black87),
+                        '${context.tr('sos_ubicacion_activa')}: ${_sosService.lugarReferencia} (${_sosService.latitudActual}, ${_sosService.longitudActual})',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Colors.black87,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ] else ...[
-                const Row(
+                Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.warning, color: Colors.orange, size: 16),
-                    SizedBox(width: 6),
+                    const Icon(Icons.warning, color: Colors.orange, size: 16),
+                    const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        'Permiso desactivado. La alerta se redactará indicando que la ubicación no está disponible.',
-                        style: TextStyle(fontSize: 12, color: AppColores.grisTexto),
+                        context.tr('sos_ubicacion_desactivada'),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColores.grisTexto,
+                        ),
                       ),
                     ),
                   ],
@@ -1578,15 +1758,19 @@ class _PantallaSosState extends State<PantallaSos> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Row(
                       children: [
-                        Icon(Icons.preview_outlined, color: AppColores.marronOscuro, size: 20),
-                        SizedBox(width: 8),
+                        const Icon(
+                          Icons.preview_outlined,
+                          color: AppColores.marronOscuro,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 8),
                         Flexible(
                           child: Text(
-                            'Vista Previa del Texto SOS',
-                            style: TextStyle(
+                            context.tr('sos_vista_previa'),
+                            style: const TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.bold,
                               color: AppColores.marronOscuro,
@@ -1598,17 +1782,22 @@ class _PantallaSosState extends State<PantallaSos> {
                     ),
                   ),
                   PopupMenuButton<String>(
-                    tooltip: 'Cambiar motivo de accidente',
-                    icon: const Icon(Icons.tune, size: 18, color: AppColores.naranjaBoton),
+                    tooltip: context.tr('sos_cambiar_motivo'),
+                    icon: const Icon(
+                      Icons.tune,
+                      size: 18,
+                      color: AppColores.naranjaBoton,
+                    ),
                     onSelected: (val) {
-                      setState(() {
-                        _motivoSeleccionado = val;
-                      });
+                      setState(() => _motivoSeleccionadoKey = val);
                     },
-                    itemBuilder: (ctx) => _opcionesAccidentes.map((opcion) {
+                    itemBuilder: (ctx) => _opcionesAccidentesKeys.map((key) {
                       return PopupMenuItem<String>(
-                        value: opcion,
-                        child: Text(opcion, style: const TextStyle(fontSize: 12)),
+                        value: key,
+                        child: Text(
+                          context.tr(key),
+                          style: const TextStyle(fontSize: 12),
+                        ),
                       );
                     }).toList(),
                   ),
@@ -1616,12 +1805,20 @@ class _PantallaSosState extends State<PantallaSos> {
               ),
               Row(
                 children: [
-                  const Icon(Icons.warning_amber, size: 13, color: Color(0xFFD32F2F)),
+                  const Icon(
+                    Icons.warning_amber,
+                    size: 13,
+                    color: Color(0xFFD32F2F),
+                  ),
                   const SizedBox(width: 4),
                   Expanded(
                     child: Text(
-                      'Motivo: $_motivoSeleccionado',
-                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFFD32F2F)),
+                      '${context.tr('sos_motivo')}: ${context.tr(_motivoSeleccionadoKey)}',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFFD32F2F),
+                      ),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -1637,7 +1834,11 @@ class _PantallaSosState extends State<PantallaSos> {
                 ),
                 child: Text(
                   mensaje,
-                  style: const TextStyle(fontSize: 12, height: 1.4, color: AppColores.marronOscuro),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    height: 1.4,
+                    color: AppColores.marronOscuro,
+                  ),
                 ),
               ),
             ],
@@ -1659,12 +1860,16 @@ class _PantallaSosState extends State<PantallaSos> {
         children: [
           Row(
             children: [
-              const Icon(Icons.local_phone_outlined, color: AppColores.marronOscuro, size: 22),
+              const Icon(
+                Icons.local_phone_outlined,
+                color: AppColores.marronOscuro,
+                size: 22,
+              ),
               const SizedBox(width: 8),
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Centrales de Emergencia Oficiales',
-                  style: TextStyle(
+                  context.tr('sos_centrales'),
+                  style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
                     color: AppColores.marronOscuro,
@@ -1692,7 +1897,10 @@ class _PantallaSosState extends State<PantallaSos> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(8),
@@ -1718,19 +1926,34 @@ class _PantallaSosState extends State<PantallaSos> {
                         children: [
                           IconButton(
                             visualDensity: VisualDensity.compact,
-                            icon: const Icon(Icons.phone_in_talk, size: 20, color: Color(0xFF2E7D32)),
-                            tooltip: 'Llamar de inmediato',
-                            onPressed: () => _sosService.llamarNumero(telefono: item.numero),
+                            icon: const Icon(
+                              Icons.phone_in_talk,
+                              size: 20,
+                              color: Color(0xFF2E7D32),
+                            ),
+                            tooltip: context.tr('sos_llamar_inmediato'),
+                            onPressed: () =>
+                                _sosService.llamarNumero(telefono: item.numero),
                           ),
                           IconButton(
                             visualDensity: VisualDensity.compact,
-                            icon: const Icon(Icons.copy, size: 18, color: AppColores.marronOscuro),
-                            tooltip: 'Copiar número',
+                            icon: const Icon(
+                              Icons.copy,
+                              size: 18,
+                              color: AppColores.marronOscuro,
+                            ),
+                            tooltip: context.tr('sos_copiar_numero'),
                             onPressed: () {
-                              Clipboard.setData(ClipboardData(text: item.numero));
+                              Clipboard.setData(
+                                ClipboardData(text: item.numero),
+                              );
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
-                                  content: Text('Número ${item.numero} copiado al portapapeles.'),
+                                  content: Text(
+                                    context
+                                        .tr('sos_numero_copiado')
+                                        .replaceAll('{numero}', item.numero),
+                                  ),
                                   duration: const Duration(seconds: 2),
                                 ),
                               );
@@ -1776,56 +1999,41 @@ class _PantallaSosState extends State<PantallaSos> {
           children: [
             const Icon(Icons.security_rounded, color: Color(0xFFD32F2F)),
             const SizedBox(width: 10),
-            const Expanded(
-              child: Text('Guía de Asistencia SOS', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+            Expanded(
+              child: Text(
+                context.tr('sos_guia_titulo'),
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
           ],
         ),
-        content: const SingleChildScrollView(
+        content: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(Icons.touch_app_rounded, color: AppColores.naranjaBoton, size: 20),
-                  SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Alertas en 1 clic: Pulsa "Activar SOS" para despachar tu ubicación exacta directamente a WhatsApp o SMS de tu contacto.',
-                      style: TextStyle(fontSize: 13, height: 1.35),
-                    ),
-                  ),
-                ],
+              _bullet(
+                context,
+                Icons.touch_app_rounded,
+                AppColores.naranjaBoton,
+                context.tr('sos_guia_punto_1'),
               ),
-              SizedBox(height: 12),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(Icons.gps_fixed, color: Color(0xFF2E7D32), size: 20),
-                  SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Ubicación Satelital: Se extraen tus coordenadas reales en Ica y se genera un enlace de Google Maps para que puedan localizarte.',
-                      style: TextStyle(fontSize: 13, height: 1.35),
-                    ),
-                  ),
-                ],
+              const SizedBox(height: 12),
+              _bullet(
+                context,
+                Icons.gps_fixed,
+                const Color(0xFF2E7D32),
+                context.tr('sos_guia_punto_2'),
               ),
-              SizedBox(height: 12),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(Icons.phone_in_talk, color: Color(0xFF1976D2), size: 20),
-                  SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Llamadas Rápidas: Toca el icono de teléfono junto a la Policía (105), Bomberos (116) o SAMU (106) para llamar de inmediato.',
-                      style: TextStyle(fontSize: 13, height: 1.35),
-                    ),
-                  ),
-                ],
+              const SizedBox(height: 12),
+              _bullet(
+                context,
+                Icons.phone_in_talk,
+                const Color(0xFF1976D2),
+                context.tr('sos_guia_punto_3'),
               ),
             ],
           ),
@@ -1835,13 +2043,36 @@ class _PantallaSosState extends State<PantallaSos> {
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColores.marronOscuro,
               foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Entendido'),
+            child: Text(context.tr('entendido')),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _bullet(
+    BuildContext context,
+    IconData icono,
+    Color color,
+    String texto,
+  ) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icono, color: color, size: 20),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            texto,
+            style: const TextStyle(fontSize: 13, height: 1.35),
+          ),
+        ),
+      ],
     );
   }
 }
