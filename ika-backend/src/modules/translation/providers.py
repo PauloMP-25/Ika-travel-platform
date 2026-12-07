@@ -71,34 +71,55 @@ class GeminiTranslationProvider:
         return self._client
 
     async def translate(self, text: str, source: Language, target: Language) -> str:
-        t0 = time.time()
-        try:
-            respuesta = await asyncio.wait_for(
-                self._obtener_cliente().aio.models.generate_content(
-                    model=self._model,
-                    contents=text,
-                    config=types.GenerateContentConfig(
-                        system_instruction=build_system_instruction(source, target),
-                        temperature=0.0,
-                        max_output_tokens=_MAX_OUTPUT_TOKENS,
-                    ),
-                ),
-                timeout=self._timeout,
-            )
-            duracion = time.time() - t0
+        modelos_a_probar: list[str] = [self._model]
+        for candidato in (
+            "gemini-flash-lite-latest",
+            "gemini-3.5-flash-lite",
+            "gemini-3.1-flash-lite",
+            "gemini-flash-latest",
+        ):
+            if candidato not in modelos_a_probar:
+                modelos_a_probar.append(candidato)
 
-            # Registro visual de consumo de tokens
-            registrar_consumo_tokens(
-                operacion=f"Traducción Bidireccional ({source.value.upper()} ➔ {target.value.upper()})",
-                modelo=self._model,
-                tiempo_segundos=duracion,
-                usage_metadata=getattr(respuesta, "usage_metadata", None),
-                detalles_extra=f"Entrada: \"{text[:40]}...\" (longitud: {len(text)} car.)",
-            )
-        except Exception as exc:  # noqa: BLE001 — cubre timeout, APIError y fallo de construcción
-            logger.warning("Proveedor de traducción no disponible: %s", exc.__class__.__name__)
-            raise TranslationProviderUnavailableException() from exc
-        return validate_provider_output(text, respuesta.text)
+        ultimo_error: Exception | None = None
+        for modelo_actual in modelos_a_probar:
+            t0 = time.time()
+            try:
+                respuesta = await asyncio.wait_for(
+                    self._obtener_cliente().aio.models.generate_content(
+                        model=modelo_actual,
+                        contents=text,
+                        config=types.GenerateContentConfig(
+                            system_instruction=build_system_instruction(source, target),
+                            temperature=0.0,
+                            max_output_tokens=_MAX_OUTPUT_TOKENS,
+                        ),
+                    ),
+                    timeout=self._timeout,
+                )
+                duracion = time.time() - t0
+
+                # Registro visual de consumo de tokens
+                registrar_consumo_tokens(
+                    operacion=f"Traducción Bidireccional ({source.value.upper()} ➔ {target.value.upper()})",
+                    modelo=modelo_actual,
+                    tiempo_segundos=duracion,
+                    usage_metadata=getattr(respuesta, "usage_metadata", None),
+                    detalles_extra=f"Entrada: \"{text[:40]}...\" (longitud: {len(text)} car.)",
+                )
+                return validate_provider_output(text, respuesta.text)
+            except InvalidTranslationResponseException:
+                raise
+            except Exception as exc:  # noqa: BLE001 — cubre timeout, APIError y fallo de construcción
+                ultimo_error = exc
+                logger.warning(
+                    "Proveedor de traducción (%s) no disponible: %s",
+                    modelo_actual,
+                    exc.__class__.__name__,
+                )
+                continue
+
+        raise TranslationProviderUnavailableException() from ultimo_error
 
 
 class MockTranslationProvider:

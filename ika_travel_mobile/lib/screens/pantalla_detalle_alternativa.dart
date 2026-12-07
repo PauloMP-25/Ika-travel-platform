@@ -460,11 +460,12 @@ class PantallaDetalleAlternativa extends StatelessWidget {
         const SizedBox(height: 10),
         SizedBox(
           width: double.infinity,
-          height: 48,
           child: OutlinedButton.icon(
             style: OutlinedButton.styleFrom(
               foregroundColor: colorTexto,
               side: BorderSide(color: colorTexto, width: 1.2),
+              minimumSize: const Size(double.infinity, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),
@@ -473,7 +474,8 @@ class PantallaDetalleAlternativa extends StatelessWidget {
             label: Text(
               '${context.tr('consultar_seguimiento_de')} ${alternativa.destino}',
               overflow: TextOverflow.ellipsis,
-              maxLines: 1,
+              maxLines: 2,
+              textAlign: TextAlign.center,
             ),
             onPressed: () {
               Navigator.push(

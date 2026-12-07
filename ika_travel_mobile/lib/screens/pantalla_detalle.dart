@@ -823,7 +823,7 @@ class _PantallaDetalleState extends State<PantallaDetalle> {
                     children: [
                       Text(
                         '${context.tr('seguimiento_de')} ${_lugar.distrito}',
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 14,

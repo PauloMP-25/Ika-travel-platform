@@ -704,11 +704,12 @@ class PantallaDetalleAlerta extends StatelessWidget {
   Widget _buildBotonSeguimientoDestino(BuildContext context) {
     return SizedBox(
       width: double.infinity,
-      height: 48,
       child: ElevatedButton.icon(
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColores.marronOscuro,
           foregroundColor: Colors.white,
+          minimumSize: const Size(double.infinity, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
@@ -718,7 +719,8 @@ class PantallaDetalleAlerta extends StatelessWidget {
         label: Text(
           '${context.tr('seguimiento_e_historial_de')} ${alerta.destino}',
           overflow: TextOverflow.ellipsis,
-          maxLines: 1,
+          maxLines: 2,
+          textAlign: TextAlign.center,
         ),
         onPressed: () {
           Navigator.push(

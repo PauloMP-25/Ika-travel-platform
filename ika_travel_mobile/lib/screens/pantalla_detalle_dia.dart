@@ -27,6 +27,12 @@ class PantallaDetalleDia extends StatefulWidget {
   /// llena también para los mocks, porque el mapa los conoce igual.
   final String? idLugar;
 
+  /// Recomendación ya calculada (p. ej. tras re-evaluar un plan guardado con IA).
+  final Map<String, dynamic>? recomendacionPrecargada;
+
+  /// Clima actual ya consultado (opcional, acompaña a [recomendacionPrecargada]).
+  final Map<String, dynamic>? climaPrecargado;
+
   const PantallaDetalleDia({
     super.key,
     required this.tituloActividad,
@@ -34,6 +40,8 @@ class PantallaDetalleDia extends StatefulWidget {
     this.fecha,
     this.atractivoId,
     this.idLugar,
+    this.recomendacionPrecargada,
+    this.climaPrecargado,
   });
 
   @override
@@ -64,7 +72,32 @@ class _PantallaDetalleDiaState extends State<PantallaDetalleDia> {
   @override
   void initState() {
     super.initState();
-    _cargarDatosClima();
+    if (widget.recomendacionPrecargada != null) {
+      final rec = widget.recomendacionPrecargada!;
+      _climaActual = widget.climaPrecargado;
+      _textoRecomendacionIA =
+          TextoIA.limpiar(rec['recommendation_text'] as String?);
+      _consejosIA = TextoIA.limpiarLista(rec['consejos'] as List?);
+      _nombreAtractivo = TextoIA.limpiar(rec['atractivo_nombre'] as String?);
+      _scoreRecomendacion = (rec['score'] as num?)?.toDouble() ?? 0.85;
+      _nivelRecomendacion = (rec['nivel'] as String?) ?? 'bueno';
+      final rawPlan = rec['plan_del_dia'];
+      if (rawPlan is List) {
+        _planDelDia = rawPlan
+            .whereType<Map>()
+            .map((m) => Map<String, dynamic>.from(m))
+            .toList();
+      }
+      _cargando = false;
+      _resolverLugarDelMapa();
+      if (_climaActual == null) {
+        _weatherService.obtenerClimaActual(destino: widget.tituloActividad).then((c) {
+          if (mounted && c != null) setState(() => _climaActual = c);
+        });
+      }
+    } else {
+      _cargarDatosClima();
+    }
   }
 
   Future<void> _cargarDatosClima() async {

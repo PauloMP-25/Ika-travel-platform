@@ -39,8 +39,8 @@ class Configuracion(BaseSettings):
 
     # --- IA (Gemini) ---
     GEMINI_API_KEY: str = ""
-    GEMINI_MODELO: str = "gemini-3.1-flash-lite"
-    GEMINI_TIMEOUT_SEGUNDOS: float = 15.0
+    GEMINI_MODELO: str = "gemini-flash-lite-latest"
+    GEMINI_TIMEOUT_SEGUNDOS: float = 20.0
     # Presupuesto de tiempo del recomendador estructurado (Sprint 4, P4).
     GEMINI_TIMEOUT_RECOMENDACION_SEGUNDOS: float = 2.5
 
@@ -53,7 +53,7 @@ class Configuracion(BaseSettings):
 
     # --- Traducción (Sprint 3, RNF-04) ---
     TRANSLATION_MODEL: str | None = None  # si es None se usa GEMINI_MODELO
-    TRANSLATION_TIMEOUT_SECONDS: float = 8.0
+    TRANSLATION_TIMEOUT_SECONDS: float = 15.0
     TRANSLATION_MAX_CHARS: int = 500
     TRANSLATION_CACHE_TTL_SECONDS: int = 604_800  # 7 días
     TRANSLATION_FALLBACK_TTL_SECONDS: int = 2_592_000  # 30 días

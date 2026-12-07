@@ -45,7 +45,7 @@ class ApiClient {
           uri,
           headers: _buildHeaders(headers),
         )
-        .timeout(const Duration(seconds: 12));
+        .timeout(const Duration(seconds: 20));
 
     if (response.statusCode >= 200 && response.statusCode < 300) {
       return jsonDecode(utf8.decode(response.bodyBytes));
@@ -72,7 +72,7 @@ class ApiClient {
           },
           body: body != null ? jsonEncode(body) : null,
         )
-        .timeout(const Duration(seconds: 12));
+        .timeout(const Duration(seconds: 20));
 
     if (response.statusCode >= 200 && response.statusCode < 300) {
       if (response.body.isEmpty) return {};

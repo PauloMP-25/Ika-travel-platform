@@ -4,9 +4,11 @@ import 'package:latlong2/latlong.dart';
 
 import '../config/colores_tema.dart';
 import '../config/tema.dart';
+import '../config/traducciones_scope.dart';
 import '../models/itinerario_modelo.dart';
 import '../services/itinerario_service.dart';
 import '../services/weather_service.dart';
+import 'pantalla_detalle_dia.dart';
 import 'pantalla_planer.dart';
 
 /// Pantalla dedicada para consultar los planes guardados del turista,
@@ -424,6 +426,7 @@ class _PantallaDetallePlanGuardadoState
   }
 
   Future<void> _reevaluarConIA() async {
+    final esIngles = TraduccionesScope.localeOf(context).languageCode == 'en';
     setState(() => _reevaluando = true);
     try {
       final paradasPayload = _plan.destinos.asMap().entries.map((entry) {
@@ -471,6 +474,84 @@ class _PantallaDetallePlanGuardadoState
           _cambioClimaticoDetectado = resp['hubo_cambio_climatico'] == true;
           _motivoCambioVivo = resp['resumen_cambio']?.toString();
         });
+
+        // Abrir el módulo "Ver recomendación del día" con la narrativa completa
+        // y las paradas re-evaluadas (sustituyendo en la vista cualquier parada con alternativa).
+        final paradasEval = (resp['paradas_evaluadas'] as List?)
+                ?.whereType<Map>()
+                .map((e) => Map<String, dynamic>.from(e))
+                .toList() ??
+            const <Map<String, dynamic>>[];
+
+        final planDelDia = <Map<String, dynamic>>[];
+        for (int i = 0; i < _plan.destinos.length; i++) {
+          final p = _plan.destinos[i];
+          final ev = i < paradasEval.length ? paradasEval[i] : null;
+          final alt = ev?['alternativa_sugerida'] is Map
+              ? Map<String, dynamic>.from(ev!['alternativa_sugerida'] as Map)
+              : null;
+          final usarAlt = ev?['estado'] == 'reemplazar' && alt != null;
+          planDelDia.add({
+            'franja': ev?['franja']?.toString() ??
+                (i == 0 ? 'manana' : (i == 1 ? 'tarde' : 'noche')),
+            'horario_sugerido': _normalizarHorarioPorIdioma(
+              ev?['horario_sugerido']?.toString() ?? p.horarioSugerido ?? '',
+              esIngles,
+            ),
+            'atractivo_id': usarAlt ? alt['atractivo_id'] : p.id,
+            'atractivo_nombre': usarAlt ? alt['atractivo_nombre'] : p.nombre,
+            'motivo': usarAlt
+                ? (alt['motivo']?.toString() ?? ev?['motivo']?.toString() ?? '')
+                : (ev?['motivo']?.toString() ?? p.descripcion),
+            'objetos_recomendados':
+                (ev?['objetos_actualizados'] as List?) ?? p.objetosRecomendados,
+            'latitud': usarAlt ? alt['latitud'] : p.coordenadas.latitude,
+            'longitud': usarAlt ? alt['longitud'] : p.coordenadas.longitude,
+          });
+        }
+
+        final primerNombre = planDelDia.isNotEmpty
+            ? (planDelDia.first['atractivo_nombre']?.toString() ?? _plan.titulo)
+            : _plan.titulo;
+        final estadoGen = resp['estado_general']?.toString() ?? 'optimo';
+        final scoreGen = estadoGen == 'optimo'
+            ? 0.92
+            : (estadoGen == 'ajustar' ? 0.78 : 0.65);
+        final nivelGen = estadoGen == 'optimo'
+            ? 'excelente'
+            : (estadoGen == 'ajustar' ? 'bueno' : 'precaucion');
+
+        final consejos = <String>[];
+        if (resp['resumen_cambio'] != null &&
+            resp['resumen_cambio'].toString().trim().isNotEmpty) {
+          consejos.add(resp['resumen_cambio'].toString().trim());
+        }
+        for (final ev in paradasEval) {
+          final m = ev['motivo']?.toString().trim() ?? '';
+          if (m.isNotEmpty) consejos.add(m);
+        }
+
+        final recPrecargada = <String, dynamic>{
+          'atractivo_nombre': primerNombre,
+          'recommendation_text': nuevaNarrativa ?? _plan.resumenIA ?? '',
+          'score': scoreGen,
+          'nivel': nivelGen,
+          'consejos': consejos,
+          'plan_del_dia': planDelDia,
+        };
+
+        if (!mounted) return;
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => PantallaDetalleDia(
+              tituloActividad: _plan.titulo,
+              imagenActividad: '',
+              recomendacionPrecargada: recPrecargada,
+              climaPrecargado: _climaVivo,
+            ),
+          ),
+        );
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -517,6 +598,22 @@ class _PantallaDetallePlanGuardadoState
     if (!mounted || actualizado == null) return;
     setState(() {
       _plan = actualizado;
+      // Ocultar de inmediato la caja verde y marcar esta parada como actualizada.
+      final paradasRaw = _resultadoReevaluacion?['paradas_evaluadas'];
+      if (paradasRaw is List && indiceParada < paradasRaw.length) {
+        final lista = paradasRaw
+            .map((e) => Map<String, dynamic>.from(e as Map))
+            .toList();
+        lista[indiceParada]['estado'] = 'optimo';
+        lista[indiceParada]['alternativa_sugerida'] = null;
+        lista[indiceParada]['atractivo_nombre'] = nuevaParada.nombre;
+        lista[indiceParada]['motivo'] =
+            'Destino actualizado a ${nuevaParada.nombre} según recomendación IA.';
+        _resultadoReevaluacion = {
+          ...?_resultadoReevaluacion,
+          'paradas_evaluadas': lista,
+        };
+      }
     });
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -525,6 +622,24 @@ class _PantallaDetallePlanGuardadoState
         ),
       ),
     );
+  }
+
+  String _normalizarHorario(String horario, BuildContext context) {
+    final esIngles = TraduccionesScope.localeOf(context).languageCode == 'en';
+    return _normalizarHorarioPorIdioma(horario, esIngles);
+  }
+
+  String _normalizarHorarioPorIdioma(String horario, bool esIngles) {
+    if (esIngles) {
+      return horario
+          .replaceFirst(RegExp(r'^Mañana\b', caseSensitive: false), 'Morning')
+          .replaceFirst(RegExp(r'^Tarde\b', caseSensitive: false), 'Afternoon')
+          .replaceFirst(RegExp(r'^Noche\b', caseSensitive: false), 'Evening');
+    }
+    return horario
+        .replaceFirst(RegExp(r'^Morning\b', caseSensitive: false), 'Mañana')
+        .replaceFirst(RegExp(r'^Afternoon\b', caseSensitive: false), 'Tarde')
+        .replaceFirst(RegExp(r'^Evening\b', caseSensitive: false), 'Noche');
   }
 
   Future<void> _irAlMapaPlanificar() async {
@@ -745,7 +860,7 @@ class _PantallaDetallePlanGuardadoState
                       if (p.horarioSugerido != null &&
                           p.horarioSugerido!.isNotEmpty) ...[
                         Text(
-                          p.horarioSugerido!,
+                          _normalizarHorario(p.horarioSugerido!, context),
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
@@ -897,11 +1012,15 @@ class _PantallaDetallePlanGuardadoState
               const SizedBox(height: 10),
               SizedBox(
                 width: double.infinity,
-                height: 46,
                 child: OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColores.naranjaBoton,
                     side: const BorderSide(color: AppColores.naranjaBoton),
+                    minimumSize: const Size(double.infinity, 50),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 12,
+                    ),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
@@ -920,6 +1039,7 @@ class _PantallaDetallePlanGuardadoState
                     _reevaluando
                         ? 'Re-evaluando con Gemini...'
                         : 'Re-evaluar plan con IA (clima actual)',
+                    textAlign: TextAlign.center,
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 14,

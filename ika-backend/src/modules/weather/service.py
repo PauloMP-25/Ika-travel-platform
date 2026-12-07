@@ -881,32 +881,38 @@ async def reevaluar_plan_guardado(
         if riesgo_clima or inviable_por_horario:
             estado = "reemplazar"
             # Buscar mejor alternativa segura que no esté ya en el plan
-            for r in ranking:
-                cand_atr = atractivos_por_id.get(str(r.atractivo_id))
-                if cand_atr is None:
-                    continue
-                if cand_atr.name.lower() in nombres_en_plan or str(cand_atr.id) in alternativas_usadas:
-                    continue
-                cand_perfil = rules.seleccionar_perfil([c.slug for c in cand_atr.categories], cand_atr.name)
-                if ("noche" in franja or "18:30" in parada.horario_sugerido) and _es_solo_diurno(
-                    cand_atr.name, cand_perfil.codigo_categoria
-                ):
-                    continue
-                if r.score >= 0.65:
-                    alternativas_usadas.add(str(cand_atr.id))
-                    alternativa = AlternativaParada(
-                        atractivo_id=cand_atr.id,
-                        atractivo_nombre=cand_atr.name,
-                        categoria=cand_perfil.nombre,
-                        latitud=float(cand_atr.latitude),
-                        longitud=float(cand_atr.longitude),
-                        motivo=(
-                            f"Safer option ({cand_perfil.nombre}) under current weather and schedule."
-                            if en
-                            else f"Alternativa más segura ({cand_perfil.nombre}) para el clima y horario actual."
-                        ),
-                    )
+            es_noche = (
+                "noche" in franja
+                or "evening" in parada.horario_sugerido.lower()
+                or "18:30" in parada.horario_sugerido
+            )
+            for umbral_score in (0.65, 0.0):
+                if alternativa is not None:
                     break
+                for r in ranking:
+                    cand_atr = atractivos_por_id.get(str(r.atractivo_id))
+                    if cand_atr is None:
+                        continue
+                    if cand_atr.name.lower() in nombres_en_plan or str(cand_atr.id) in alternativas_usadas:
+                        continue
+                    cand_perfil = rules.seleccionar_perfil([c.slug for c in cand_atr.categories], cand_atr.name)
+                    if es_noche and _es_solo_diurno(cand_atr.name, cand_perfil.codigo_categoria):
+                        continue
+                    if r.score >= umbral_score:
+                        alternativas_usadas.add(str(cand_atr.id))
+                        alternativa = AlternativaParada(
+                            atractivo_id=cand_atr.id,
+                            atractivo_nombre=cand_atr.name,
+                            categoria=cand_perfil.nombre,
+                            latitud=float(cand_atr.latitude),
+                            longitud=float(cand_atr.longitude),
+                            motivo=(
+                                f"Safer option ({cand_perfil.nombre}) under current weather and schedule."
+                                if en
+                                else f"Alternativa más segura ({cand_perfil.nombre}) para el clima y horario actual."
+                            ),
+                        )
+                        break
 
             if inviable_por_horario:
                 motivo_parada = (
