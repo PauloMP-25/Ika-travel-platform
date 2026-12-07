@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../services/dircetur_admin_service.dart';
+import '../../utils/debouncer.dart';
+import '../../utils/validadores_form.dart';
 import 'tema_admin.dart';
 import 'widgets_admin.dart';
 
@@ -21,9 +23,14 @@ class _AdminOperadoresState extends State<AdminOperadores> {
   final _admin = DirceturAdminService();
 
   bool _cargando = true;
-  bool _sincronizando = false;
   List<dynamic> _agencias = const [];
   String _filtro = '';
+
+  /// Texto del buscador. La búsqueda la hace el servidor, no la app: filtrar
+  /// en memoria obligaría a traerse el padrón entero en cada tecla.
+  final _buscador = TextEditingController();
+  final _retardo = Debouncer(milisegundos: 350);
+  String _busqueda = '';
 
   @override
   void initState() {
@@ -31,13 +38,29 @@ class _AdminOperadoresState extends State<AdminOperadores> {
     _cargar();
   }
 
+  @override
+  void dispose() {
+    // Sin esto, el temporizador dispara sobre una pantalla ya cerrada.
+    _retardo.cancelar();
+    _buscador.dispose();
+    super.dispose();
+  }
+
   Future<void> _cargar() async {
     setState(() => _cargando = true);
-    final agencias = await _admin.listarAgencias();
+    final agencias = await _admin.listarAgenciasAdmin(busqueda: _busqueda);
     if (!mounted) return;
     setState(() {
       _agencias = agencias;
       _cargando = false;
+    });
+  }
+
+  void _alEscribir(String texto) {
+    _retardo.ejecutar(() {
+      if (!mounted) return;
+      setState(() => _busqueda = texto);
+      _cargar();
     });
   }
 
@@ -84,27 +107,41 @@ class _AdminOperadoresState extends State<AdminOperadores> {
                   style: TemaAdmin.subtituloPantalla,
                 ),
                 const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: _sincronizando
-                      ? const Center(
-                          child: Padding(
-                            padding: EdgeInsets.all(8),
-                            child: SizedBox(
-                              height: 20,
-                              width: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2.4,
-                                color: TemaAdmin.naranja,
-                              ),
-                            ),
+                // Buscador contra el servidor, con un respiro de 350 ms
+                // para no lanzar una petición por tecla.
+                TextField(
+                  key: const Key('buscar_prestador'),
+                  controller: _buscador,
+                  onChanged: _alEscribir,
+                  style: const TextStyle(fontSize: 13.5, color: TemaAdmin.texto),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText: 'Buscar por nombre, RUC o N° de registro',
+                    hintStyle: const TextStyle(
+                        fontSize: 13, color: TemaAdmin.textoTenue),
+                    prefixIcon: const Icon(Icons.search_rounded,
+                        size: 19, color: TemaAdmin.textoTenue),
+                    suffixIcon: _buscador.text.isEmpty
+                        ? null
+                        : IconButton(
+                            icon: const Icon(Icons.close_rounded, size: 17),
+                            color: TemaAdmin.textoTenue,
+                            onPressed: () {
+                              _buscador.clear();
+                              _alEscribir('');
+                            },
                           ),
-                        )
-                      : BotonAdminSecundario(
-                          texto: 'Sincronizar con el padrón DIRCETUR',
-                          icono: Icons.sync_rounded,
-                          onTap: _sincronizar,
-                        ),
+                    filled: true,
+                    fillColor: TemaAdmin.fondo,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(TemaAdmin.radio - 3),
+                      borderSide: const BorderSide(color: TemaAdmin.borde),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(TemaAdmin.radio - 3),
+                      borderSide: const BorderSide(color: TemaAdmin.borde),
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 8),
                 SizedBox(
@@ -362,11 +399,17 @@ class _AdminOperadoresState extends State<AdminOperadores> {
         text: agencia?['tiktok_url']?.toString() ?? '');
     final registro = TextEditingController(
         text: agencia?['dircetur_registry_number']?.toString() ?? '');
+    // Sin coordenadas la agencia no sale en el mapa del turista, que es
+    // justo donde la va a buscar quien esté de pie en la calle.
+    final latitud = TextEditingController(
+        text: agencia?['latitude']?.toString() ?? '');
+    final longitud = TextEditingController(
+        text: agencia?['longitude']?.toString() ?? '');
 
     void soltar() {
       for (final c in [
         nombre, ruc, telefono, correo, direccion,
-        horario, facebook, tiktok, registro,
+        horario, facebook, tiktok, registro, latitud, longitud,
       ]) {
         c.dispose();
       }
@@ -401,6 +444,30 @@ class _AdminOperadoresState extends State<AdminOperadores> {
                 _campoDialogo('Facebook', facebook,
                     teclado: TextInputType.url),
                 _campoDialogo('TikTok', tiktok, teclado: TextInputType.url),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: _campoDialogo('Latitud', latitud,
+                          teclado: const TextInputType.numberWithOptions(
+                              decimal: true, signed: true)),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _campoDialogo('Longitud', longitud,
+                          teclado: const TextInputType.numberWithOptions(
+                              decimal: true, signed: true)),
+                    ),
+                  ],
+                ),
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 11),
+                  child: Text(
+                    'Sin coordenadas el prestador no aparece en el mapa.',
+                    style: TextStyle(
+                        fontSize: 10.5, color: TemaAdmin.textoTenue),
+                  ),
+                ),
                 _campoDialogo(
                   'N° de registro DIRCETUR',
                   registro,
@@ -429,13 +496,16 @@ class _AdminOperadoresState extends State<AdminOperadores> {
       return;
     }
 
-    if (nombre.text.trim().length < 2) {
-      _avisar('El nombre comercial es obligatorio.', error: true);
-      soltar();
-      return;
-    }
-    if (esAlta && !RegExp(r'^\d{11}$').hasMatch(ruc.text.trim())) {
-      _avisar('El RUC debe tener exactamente 11 dígitos.', error: true);
+    // Las mismas reglas que aplica el servidor. Si la app validara distinto,
+    // la persona rellenaría el formulario y lo perdería al guardar.
+    final fallo = ValidadoresForm.nombreComercial(nombre.text) ??
+        (esAlta ? ValidadoresForm.ruc(ruc.text) : null) ??
+        ValidadoresForm.correo(correo.text) ??
+        ValidadoresForm.telefono(telefono.text) ??
+        ValidadoresForm.latitud(latitud.text) ??
+        ValidadoresForm.longitud(longitud.text);
+    if (fallo != null) {
+      _avisar(fallo, error: true);
       soltar();
       return;
     }
@@ -455,6 +525,10 @@ class _AdminOperadoresState extends State<AdminOperadores> {
       if (oNulo(horario) != null) 'business_hours': oNulo(horario),
       if (oNulo(facebook) != null) 'facebook_url': oNulo(facebook),
       if (oNulo(tiktok) != null) 'tiktok_url': oNulo(tiktok),
+      if (oNulo(latitud) != null)
+        'latitude': double.tryParse(latitud.text.trim().replaceAll(',', '.')),
+      if (oNulo(longitud) != null)
+        'longitude': double.tryParse(longitud.text.trim().replaceAll(',', '.')),
     };
     final numeroRegistro = oNulo(registro);
     final id = agencia?['id']?.toString() ?? '';
@@ -594,20 +668,6 @@ class _AdminOperadoresState extends State<AdminOperadores> {
       return null;
     }
     return valor;
-  }
-
-  Future<void> _sincronizar() async {
-    setState(() => _sincronizando = true);
-    final ok = await _admin.sincronizarPadron();
-    if (!mounted) return;
-    setState(() => _sincronizando = false);
-    _avisar(
-      ok
-          ? 'Padrón sincronizado.'
-          : 'No se pudo sincronizar con el padrón DIRCETUR.',
-      error: !ok,
-    );
-    if (ok) _cargar();
   }
 
   void _avisar(String texto, {bool error = false}) {

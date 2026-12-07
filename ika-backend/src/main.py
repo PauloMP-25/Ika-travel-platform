@@ -49,6 +49,27 @@ async def ciclo_de_vida(_: FastAPI):
                     "ADD COLUMN IF NOT EXISTS is_verified BOOLEAN NOT NULL DEFAULT true;"
                 )
             )
+            # "Mis frases": el diccionario personal del turista. Se crea aqui
+            # ademas de en la migracion para que un redeploy en Dokploy no se
+            # caiga si alguien olvida ejecutar `alembic upgrade head`.
+            await db.execute(
+                text(
+                    "CREATE TABLE IF NOT EXISTS user_saved_phrases ("
+                    "id UUID PRIMARY KEY, "
+                    "user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE, "
+                    "source_text TEXT NOT NULL, "
+                    "translated_text TEXT NOT NULL, "
+                    "source_lang VARCHAR(8) NOT NULL, "
+                    "target_lang VARCHAR(8) NOT NULL, "
+                    "created_at TIMESTAMPTZ NOT NULL DEFAULT now());"
+                )
+            )
+            await db.execute(
+                text(
+                    "CREATE INDEX IF NOT EXISTS ix_user_saved_phrases_user_fecha "
+                    "ON user_saved_phrases (user_id, created_at);"
+                )
+            )
             await db.commit()
     except Exception as exc:
         import logging

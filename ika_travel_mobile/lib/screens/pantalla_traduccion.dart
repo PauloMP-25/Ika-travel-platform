@@ -8,6 +8,7 @@ import '../config/tema.dart';
 import '../config/traducciones_scope.dart';
 import '../models/translation_model.dart';
 import '../services/translation_service.dart';
+import '../services/diccionario_usuario_service.dart';
 import '../services/tts_service.dart';
 
 class PantallaTraduccion extends StatefulWidget {
@@ -304,6 +305,38 @@ class _PantallaTraduccionState extends State<PantallaTraduccion> {
     TtsService().detener();
     _textoController.dispose();
     super.dispose();
+  }
+
+  /// Guarda la traducción en "Mis frases".
+  ///
+  /// Las frases quedan en el servidor y también en el teléfono: el momento en
+  /// que más falta hacen es sin cobertura, así que una lista que solo
+  /// funcionara con internet no serviría de nada.
+  Widget _botonGuardarFrase() {
+    return IconButton(
+      tooltip: context.tr('guardar_en_mis_frases'),
+      visualDensity: VisualDensity.compact,
+      onPressed: _traduccionResultado.trim().isEmpty ? null : _guardarFrase,
+      icon: const Icon(Icons.bookmark_add_outlined,
+          color: AppColores.naranjaBoton, size: 24),
+    );
+  }
+
+  Future<void> _guardarFrase() async {
+    final error = await DiccionarioUsuarioService().guardar(
+      original: _textoController.text,
+      traducida: _traduccionResultado,
+      idiomaOrigen: _sourceLang,
+      idiomaDestino: _targetLang,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: error == null ? Colors.green.shade700 : Colors.redAccent,
+        content: Text(error ?? context.tr('frase_guardada')),
+      ),
+    );
   }
 
   Widget _botonVoz({
@@ -933,6 +966,7 @@ class _PantallaTraduccionState extends State<PantallaTraduccion> {
                         tooltip: 'Escuchar traducción',
                         size: 26,
                       ),
+                      _botonGuardarFrase(),
                     ],
                   ),
                   const SizedBox(height: 10),

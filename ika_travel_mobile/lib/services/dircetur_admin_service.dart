@@ -99,6 +99,38 @@ class DirceturAdminService {
 
   // --- AGENCIAS ---
 
+  /// Padrón completo para fiscalización: validadas y pendientes.
+  ///
+  /// El listado público solo devuelve las validadas (RN-01), que es justo lo
+  /// contrario de lo que necesita quien fiscaliza: las pendientes son las que
+  /// hay que revisar. La búsqueda va al servidor y no se filtra en memoria,
+  /// para que siga funcionando cuando el padrón crezca.
+  Future<List<dynamic>> listarAgenciasAdmin({String? busqueda}) async {
+    final params = <String, String>{
+      'limit': '200',
+      if (busqueda != null && busqueda.trim().isNotEmpty)
+        'query': busqueda.trim(),
+    };
+    final uri = Uri.parse('${ApiConfig.baseUrl}/api/v1/catalog/admin/agencies')
+        .replace(queryParameters: params);
+    try {
+      final resp = await http
+          .get(uri, headers: _cabeceras)
+          .timeout(const Duration(seconds: 12));
+      if (resp.statusCode == 200) {
+        final datos = jsonDecode(utf8.decode(resp.bodyBytes));
+        if (datos is List) return datos;
+      }
+      debugPrint('[DirceturAdmin] Padrón admin respondió ${resp.statusCode}; '
+          'uso el listado público.');
+    } catch (e) {
+      debugPrint('[DirceturAdmin] Error en el padrón admin: $e');
+    }
+    // Si el servidor aún no tiene este endpoint (no se ha redesplegado), al
+    // menos se ven las validadas en vez de una pantalla vacía.
+    return listarAgencias();
+  }
+
   Future<List<dynamic>> listarAgencias() async {
     final resp = await http.get(
       Uri.parse(ApiConfig.agencies),

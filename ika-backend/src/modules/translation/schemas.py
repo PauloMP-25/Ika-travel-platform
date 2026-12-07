@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from enum import Enum
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from typing_extensions import Self
@@ -69,3 +71,23 @@ class PhrasebookResponse(BaseModel):
     total: int
     categories: list[PhraseCategory]
     phrases: list[PhraseItem]
+
+
+class SavedPhraseCreate(BaseModel):
+    """Frase que el turista guarda en su diccionario personal."""
+
+    source_text: str = Field(min_length=1, max_length=2000)
+    translated_text: str = Field(min_length=1, max_length=2000)
+    source_lang: str = Field(min_length=2, max_length=8)
+    target_lang: str = Field(min_length=2, max_length=8)
+
+
+class SavedPhraseResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    source_text: str
+    translated_text: str
+    source_lang: str
+    target_lang: str
+    created_at: datetime

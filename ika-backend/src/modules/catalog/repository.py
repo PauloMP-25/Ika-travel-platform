@@ -1,7 +1,7 @@
 """Consultas SQLAlchemy puras del catálogo (sin reglas de negocio de presentación)."""
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
@@ -157,3 +157,45 @@ async def obtener_agencia_por_ruc(db: AsyncSession, ruc: str) -> Agency | None:
 async def listar_todas_las_agencias(db: AsyncSession) -> list[Agency]:
     resultado = await db.execute(select(Agency))
     return list(resultado.scalars().all())
+
+
+async def listar_agencias_todas(
+    db: AsyncSession,
+    *,
+    search_term: str | None,
+    limit: int,
+    offset: int,
+) -> list[Agency]:
+    """Todas las agencias, validadas o no, para el panel de fiscalizacion.
+
+    La consulta del turista (`listar_agencias_validadas`) filtra por
+    `is_validated` porque la RN-01 dice que solo ve prestadores formales.
+    Aqui pasa lo contrario: quien fiscaliza necesita ver justamente las que
+    aun NO estan validadas, que son las que tiene que revisar.
+
+    La busqueda va en SQL y no en memoria para que siga funcionando cuando el
+    padron crezca: filtrar en Python obligaria a traerse el padron entero en
+    cada tecla.
+    """
+    consulta = select(Agency)
+
+    if search_term and search_term.strip():
+        patron = f"%{search_term.strip().lower()}%"
+        consulta = consulta.where(
+            or_(
+                func.lower(Agency.name).like(patron),
+                func.lower(Agency.ruc).like(patron),
+                func.lower(func.coalesce(Agency.dircetur_registry_number, "")).like(
+                    patron
+                ),
+            )
+        )
+
+    # Las pendientes primero: son las que requieren una decision.
+    consulta = (
+        consulta.order_by(Agency.is_validated.asc(), Agency.name.asc())
+        .limit(limit)
+        .offset(offset)
+    )
+    filas = await db.execute(consulta)
+    return list(filas.scalars().all())

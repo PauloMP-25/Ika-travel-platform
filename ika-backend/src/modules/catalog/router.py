@@ -155,6 +155,24 @@ async def actualizar_agencia(
     return await service.update_agency(db, agency_id, data)
 
 
+@admin.get("/agencies", response_model=list[AgencyAdminResponse])
+async def listar_agencias_admin(
+    query: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+    db: AsyncSession = Depends(obtener_bd),
+):
+    """Padron completo para fiscalizacion: validadas y pendientes.
+
+    El listado publico (`GET /catalog/agencies`) solo muestra las validadas,
+    por la RN-01. Quien fiscaliza necesita lo contrario: ver las que aun no lo
+    estan, que son las que tiene que revisar.
+    """
+    return await service.listar_agencias_admin(
+        db, query=query, limit=limit, offset=offset
+    )
+
+
 @admin.post("/agencies/{agency_id}/validate", response_model=AgencyAdminResponse)
 async def validar_agencia(
     agency_id: UUID, data: AgencyValidationRequest, db: AsyncSession = Depends(obtener_bd)

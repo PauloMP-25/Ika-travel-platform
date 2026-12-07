@@ -261,16 +261,6 @@ class _AdminResumenState extends State<AdminResumen> {
       hijo: Column(
         children: [
           ...dias.map(_filaClima),
-          const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            child: BotonAdmin(
-              texto: 'Avisar a los turistas con plan guardado',
-              icono: Icons.send_rounded,
-              color: TemaAdmin.turquesa,
-              onTap: _avisoPendienteBackend,
-            ),
-          ),
         ],
       ),
     );
@@ -457,13 +447,6 @@ class _AdminResumenState extends State<AdminResumen> {
             'El backend calcula siempre los últimos 30 días. '
             'Elegir otro periodo está pendiente.',
           ),
-        ),
-      );
-
-  void _avisoPendienteBackend() => ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          behavior: SnackBarBehavior.floating,
-          content: Text('El envío de avisos masivos aún no existe en el backend.'),
         ),
       );
 }

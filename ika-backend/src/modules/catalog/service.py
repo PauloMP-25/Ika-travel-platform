@@ -23,6 +23,7 @@ from src.modules.catalog.models import Agency, Attraction, AttractionImage, Cate
 from src.modules.catalog.schemas import (
     AgencyCreate,
     AgencyDetailResponse,
+    AgencyAdminResponse,
     AgencyListItem,
     AgencyUpdate,
     AttractionCreate,
@@ -160,6 +161,20 @@ async def list_tours_by_attraction(db: AsyncSession, attraction_id: UUID) -> lis
 # ======================================================================
 # Consultas públicas: agencias
 # ======================================================================
+async def listar_agencias_admin(
+    db: AsyncSession, *, query: str | None, limit: int, offset: int
+) -> list[AgencyAdminResponse]:
+    """Padron completo para el panel: validadas y pendientes.
+
+    Devuelve la vista administrativa (con RUC y numero de registro), que es la
+    que necesita quien valida, no la vista reducida del turista.
+    """
+    agencias = await repository.listar_agencias_todas(
+        db, search_term=query, limit=limit, offset=offset
+    )
+    return [AgencyAdminResponse.model_validate(a) for a in agencias]
+
+
 async def search_agencies(
     db: AsyncSession, *, query: str | None, limit: int, offset: int
 ) -> list[AgencyListItem]:

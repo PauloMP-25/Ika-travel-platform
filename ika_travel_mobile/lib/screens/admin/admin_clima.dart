@@ -82,12 +82,6 @@ class _AdminClimaState extends State<AdminClima> {
                   icono: Icons.refresh_rounded,
                   onTap: _cargar,
                 ),
-                BotonAdmin(
-                  texto: 'Avisar a turistas',
-                  icono: Icons.send_rounded,
-                  color: TemaAdmin.turquesa,
-                  onTap: _avisoPendiente,
-                ),
               ],
             ),
           ),
@@ -326,13 +320,6 @@ class _AdminClimaState extends State<AdminClima> {
       ),
     );
   }
-
-  void _avisoPendiente() => ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          behavior: SnackBarBehavior.floating,
-          content: Text('El aviso masivo a turistas aún no existe en el backend.'),
-        ),
-      );
 }
 
 class _Aptitud {
