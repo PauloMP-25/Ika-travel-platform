@@ -18,13 +18,16 @@ Es idempotente: se puede ejecutar las veces que haga falta.
     python -m scripts.asignar_imagenes --simular  # solo dice que haria
 """
 import asyncio
+from decimal import Decimal
 import sys
 
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from src.core.database import SesionAsincronaLocal, motor
-from src.modules.catalog.models import Attraction, AttractionImage, Category
+from src.modules.catalog.models import Agency, Attraction, AttractionImage, Category, Tour
+
+_BASE_STATIC_API = "https://api.ika-travel.camiluxlym.com/static/attractions"
 
 # Nombre exacto del atractivo en la base de datos -> sus fotos, en orden.
 # La primera es la portada.
@@ -158,6 +161,199 @@ NUEVOS: list[dict] = [
             "https://res.cloudinary.com/divad3mq2/image/upload/v1796647714/ika-travel/senor-de-luren/03-se%C3%B1or-l-3.jpg",
         ],
     },
+    # --- Nuevos destinos PERTUR auditados con coordenadas y fotos reales ---
+    {
+        "name": "Líneas y Geoglifos de Nasca",
+        "description": (
+            "Patrimonio Cultural de la Humanidad (UNESCO): monumentales geoglifos trazados "
+            "por la cultura Nasca en las pampas de Jumana, observables desde el Mirador Metálico "
+            "o en sobrevuelo panorámico."
+        ),
+        "official_recommendation": (
+            "Realiza el sobrevuelo o visita al mirador temprano en la mañana (07:30 - 11:00) "
+            "cuando hay mejor visibilidad y menos viento en la pampa."
+        ),
+        "district": "Nasca",
+        "latitude": -14.691900,
+        "longitude": -75.147200,
+        "visit_duration_minutes": 120,
+        "categories": ["arqueologia"],
+        "images": [
+            f"{_BASE_STATIC_API}/lineas-de-nasca/01-lineas-de-nasca.jpg",
+            f"{_BASE_STATIC_API}/lineas-de-nasca/02-lineas-de-nasca.jpg",
+            f"{_BASE_STATIC_API}/lineas-de-nasca/03-lineas-de-nasca.jpg",
+            f"{_BASE_STATIC_API}/lineas-de-nasca/04-lineas-de-nasca.jpg",
+        ],
+    },
+    {
+        "name": "Acueductos de Cantalloc",
+        "description": (
+            "Obra maestra de ingeniería hidráulica preincaica construida hace más de 1,500 años "
+            "por la cultura Nasca. Sus galerías subterráneas y respiraderos en espiral siguen "
+            "abasteciendo de agua al valle hasta hoy."
+        ),
+        "official_recommendation": (
+            "Lleva sombrero, agua y bloqueador SPF 50+. Evita caminar sobre los muros de piedra "
+            "originales para preservar el patrimonio."
+        ),
+        "district": "Nasca",
+        "latitude": -14.826440,
+        "longitude": -74.910952,
+        "visit_duration_minutes": 90,
+        "categories": ["arqueologia"],
+        "images": [
+            f"{_BASE_STATIC_API}/acueductos-de-cantalloc/01-acueductos-de-cantalloc.jpg",
+            f"{_BASE_STATIC_API}/acueductos-de-cantalloc/02-acueductos-de-cantalloc.jpg",
+            f"{_BASE_STATIC_API}/acueductos-de-cantalloc/03-acueductos-de-cantalloc.jpg",
+            f"{_BASE_STATIC_API}/acueductos-de-cantalloc/04-acueductos-de-cantalloc.jpg",
+        ],
+    },
+    {
+        "name": "Centro Ceremonial de Cahuachi",
+        "description": (
+            "El complejo ceremonial de adobe más grande del mundo prehispánico, capital religiosa "
+            "de la cultura Nasca con pirámides escalonadas y plazas rituales en medio del desierto."
+        ),
+        "official_recommendation": (
+            "Visítalo con guía oficial y movilidad turística autorizada; lleva agua abundante y "
+            "calzado cerrado por el terreno árido."
+        ),
+        "district": "Nasca",
+        "latitude": -14.819161,
+        "longitude": -75.104549,
+        "visit_duration_minutes": 120,
+        "categories": ["arqueologia"],
+        "images": [
+            f"{_BASE_STATIC_API}/cahuachi/01-cahuachi.jpg",
+            f"{_BASE_STATIC_API}/cahuachi/02-cahuachi.jpg",
+            f"{_BASE_STATIC_API}/cahuachi/03-cahuachi.jpg",
+            f"{_BASE_STATIC_API}/cahuachi/04-cahuachi.jpg",
+        ],
+    },
+    {
+        "name": "Complejo Arqueológico Tambo Colorado",
+        "description": (
+            "Asentamiento administrativo y militar inca mejor conservado de la costa peruana, "
+            "famoso por sus muros de adobe que aún conservan pigmentos originales rojos, blancos "
+            "y amarillos en el valle de Pisco."
+        ),
+        "official_recommendation": (
+            "Excelente alternativa cultural y arqueológica desde Paracas o Pisco en días de viento "
+            "fuerte en el mar."
+        ),
+        "district": "Humay",
+        "latitude": -13.706313,
+        "longitude": -75.825294,
+        "visit_duration_minutes": 120,
+        "categories": ["arqueologia", "cultural"],
+        "images": [
+            f"{_BASE_STATIC_API}/tambo-colorado/01-tambo-colorado.jpg",
+            f"{_BASE_STATIC_API}/tambo-colorado/02-tambo-colorado.png",
+            f"{_BASE_STATIC_API}/tambo-colorado/03-tambo-colorado.jpg",
+            f"{_BASE_STATIC_API}/tambo-colorado/04-tambo-colorado.jpg",
+        ],
+    },
+    {
+        "name": "Cementerio de Chauchilla",
+        "description": (
+            "Necrópolis prehispánica al aire libre en el desierto de Nasca donde se conservan "
+            "tumbas originales, momias en posición fetal y textiles milenarios gracias a la extrema "
+            "aridez del clima."
+        ),
+        "official_recommendation": (
+            "Respeta las pasarelas señalizadas y no toques los restos arqueológicos. Ideal combinarlo "
+            "con Cantalloc en la mañana."
+        ),
+        "district": "Vista Alegre",
+        "latitude": -14.982808,
+        "longitude": -74.926863,
+        "visit_duration_minutes": 90,
+        "categories": ["arqueologia"],
+        "images": [
+            f"{_BASE_STATIC_API}/cementerio-de-chauchilla/01-cementerio-de-chauchilla.jpg",
+            f"{_BASE_STATIC_API}/cementerio-de-chauchilla/02-cementerio-de-chauchilla.jpg",
+            f"{_BASE_STATIC_API}/cementerio-de-chauchilla/03-cementerio-de-chauchilla.jpg",
+            f"{_BASE_STATIC_API}/cementerio-de-chauchilla/04-cementerio-de-chauchilla.jpg",
+        ],
+    },
+    {
+        "name": "Casa Hacienda San José (Chincha)",
+        "description": (
+            "Histórica casa hacienda del siglo XVII en El Carmen, Chincha, símbolo de la herencia "
+            "afroperuana de la región Ica con capilla barroca, catacumbas subterráneas y gastronomía "
+            "tradicional."
+        ),
+        "official_recommendation": (
+            "Perfecta para tardes soleadas o con viento en la costa: combina recorrido histórico "
+            "guiado bajo techo y jardines."
+        ),
+        "district": "El Carmen",
+        "latitude": -13.520413,
+        "longitude": -76.072047,
+        "visit_duration_minutes": 120,
+        "categories": ["cultural"],
+        "images": [
+            f"{_BASE_STATIC_API}/casa-hacienda-san-jose/01-casa-hacienda-san-jose.jpg",
+            f"{_BASE_STATIC_API}/casa-hacienda-san-jose/02-casa-hacienda-san-jose.jpg",
+            f"{_BASE_STATIC_API}/casa-hacienda-san-jose/03-casa-hacienda-san-jose.jpg",
+            f"{_BASE_STATIC_API}/casa-hacienda-san-jose/04-casa-hacienda-san-jose.jpg",
+        ],
+    },
+    {
+        "name": "Bodega El Catador (Subtanjalla)",
+        "description": (
+            "Una de las bodegas artesanales más concurridas de la Ruta del Pisco en Ica, fundada "
+            "en 1856, donde se elaboran piscos puros, acholados, vinos y cachina tradicional con "
+            "degustación guiada."
+        ),
+        "official_recommendation": (
+            "Ideal para visitar en la tarde después de actividades al aire libre. Designa conductor "
+            "o contrata traslado formal si realizas cata."
+        ),
+        "district": "Subtanjalla",
+        "latitude": -14.009300,
+        "longitude": -75.754180,
+        "visit_duration_minutes": 90,
+        "categories": ["gastronomia", "cultural"],
+        "images": [
+            f"{_BASE_STATIC_API}/bodega-el-catador/01-bodega-el-catador.jpg",
+            f"{_BASE_STATIC_API}/bodega-el-catador/02-bodega-el-catador.jpg",
+        ],
+    },
+    {
+        "name": "Duna Cerro Blanco (Nasca)",
+        "description": (
+            "Considerada una de las dunas de arena más altas del mundo (más de 2,000 m s. n. m.), "
+            "referente internacional para trekking de aventura y sandboarding extremo en el desierto "
+            "de Nasca."
+        ),
+        "official_recommendation": (
+            "Salir de madrugada (05:00 - 06:00) con guía especializado, 2 litros de agua y equipo "
+            "certificado para evitar el calor extremo del mediodía."
+        ),
+        "district": "Vista Alegre",
+        "latitude": -14.867489,
+        "longitude": -74.832861,
+        "visit_duration_minutes": 240,
+        "categories": ["aventura", "sandboarding"],
+        "images": [
+            f"{_BASE_STATIC_API}/cerro-blanco-nasca/01-cerro-blanco-nasca.jpg",
+            f"{_BASE_STATIC_API}/cerro-blanco-nasca/02-cerro-blanco-nasca.jpg",
+            f"{_BASE_STATIC_API}/cerro-blanco-nasca/03-cerro-blanco-nasca.jpg",
+        ],
+    },
+]
+
+# Tours reales auditados (2026-12-07) vinculados a agencias DIRCETUR existentes por RUC
+TOURS_PERTUR: list[tuple[str, str, str, str, Decimal, int]] = [
+    ("20279428570", "Líneas y Geoglifos de Nasca", "Sobrevuelo Clásico Líneas de Nasca (35 min)", "Traslado al aeródromo y sobrevuelo panorámico de 12 figuras principales (no incluye TUUA).", Decimal("350.00"), 2),
+    ("20452606233", "Acueductos de Cantalloc", "Tour Arqueológico Acueductos de Cantalloc", "Recorrido guiado por las galerías subterráneas y respiraderos en espiral de la cultura Nasca.", Decimal("75.00"), 3),
+    ("20600883446", "Centro Ceremonial de Cahuachi", "Expedición Pirámides de Cahuachi", "Movilidad turística y guiado especializado por la capital ceremonial de adobe de los Nasca.", Decimal("150.00"), 4),
+    ("20452616549", "Complejo Arqueológico Tambo Colorado", "Excursión Tambo Colorado desde Paracas", "Visita guiada medio día al complejo administrativo inca mejor conservado de la costa peruana.", Decimal("160.00"), 4),
+    ("20604989958", "Cementerio de Chauchilla", "Tour Cultural Cementerio de Chauchilla", "Recorrido guiado por tumbas milenarias, momias prehispánicas y taller artesanal de cerámica.", Decimal("125.00"), 3),
+    ("20494587115", "Casa Hacienda San José (Chincha)", "Full Day Cultural Casa Hacienda San José", "Traslado ida y vuelta desde Paracas/Chincha, ingreso y guiado por la casona y catacumbas.", Decimal("65.00"), 4),
+    ("20600495519", "Bodega El Catador (Subtanjalla)", "Ruta del Pisco Artesanal — Bodega El Catador", "Movilidad local, recorrido de alambiques tradicionales y degustación guiada de piscos y vinos.", Decimal("75.00"), 3),
+    ("20494796202", "Duna Cerro Blanco (Nasca)", "Expedición Trekking y Sandboarding Cerro Blanco", "Ascenso guiado al amanecer y descenso en tabla profesional por la duna más alta de Nasca.", Decimal("145.00"), 5),
 ]
 
 
@@ -193,6 +389,14 @@ async def principal(simular: bool) -> None:
                     atr.images.append(AttractionImage(url=url, display_order=n))
             cambiados += 1
 
+        # --- Asegurar categoría oficial Arqueología (PERTUR) ---
+        cat_arq = (
+            await db.execute(select(Category).where(Category.slug == "arqueologia"))
+        ).scalar_one_or_none()
+        if cat_arq is None and not simular:
+            db.add(Category(name="Arqueología", slug="arqueologia"))
+            await db.flush()
+
         # --- Altas de lugares que aun no estan en el catalogo ---
         creados = ya_estaban = 0
         for datos in NUEVOS:
@@ -205,9 +409,6 @@ async def principal(simular: bool) -> None:
                 ya_estaban += 1
                 continue
 
-            # Las categorias tienen que existir ya; no se inventan aqui, que
-            # crear una por un error de escritura ensuciaria los filtros de
-            # toda la app.
             cats = []
             for slug in datos["categories"]:
                 c = (
@@ -235,7 +436,42 @@ async def principal(simular: bool) -> None:
                     ],
                 )
                 db.add(atr)
+                await db.flush()
             creados += 1
+
+        # --- Tours reales vinculados a agencias DIRCETUR ---
+        tours_creados = 0
+        for ruc, nombre_atr, nombre_tour, desc_tour, precio, horas in TOURS_PERTUR:
+            agencia = (
+                await db.execute(select(Agency).where(Agency.ruc == ruc))
+            ).scalar_one_or_none()
+            atr_obj = (
+                await db.execute(select(Attraction).where(Attraction.name == nombre_atr))
+            ).scalar_one_or_none()
+            if agencia is None or atr_obj is None:
+                continue
+            existente = (
+                await db.execute(
+                    select(Tour).where(
+                        Tour.agency_id == agencia.id,
+                        Tour.name == nombre_tour,
+                    )
+                )
+            ).scalar_one_or_none()
+            if existente is not None:
+                continue
+            if not simular:
+                db.add(
+                    Tour(
+                        agency_id=agencia.id,
+                        attraction_id=atr_obj.id,
+                        name=nombre_tour,
+                        description=desc_tour,
+                        price=precio,
+                        duration_hours=horas,
+                    )
+                )
+            tours_creados += 1
 
         if not simular:
             await db.commit()
@@ -244,6 +480,7 @@ async def principal(simular: bool) -> None:
         print(f"  actualizados: {cambiados}")
         print(f"  ya correctos: {iguales}")
         print(f"  dados de alta: {creados}")
+        print(f"  tours PERTUR creados: {tours_creados}")
         if ya_estaban:
             print(f"  altas que ya existian: {ya_estaban}")
         if sin_encontrar:

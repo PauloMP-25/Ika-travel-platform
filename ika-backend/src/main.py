@@ -1,6 +1,8 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from src.core.config import configuracion
 from src.core.database import motor
 from src.core.exceptions import registrar_manejadores_excepciones
@@ -120,6 +122,11 @@ aplicacion.include_router(emergency_router, prefix=PREFIJO_API)
 aplicacion.include_router(reviews_router, prefix=PREFIJO_API)
 aplicacion.include_router(analytics_router, prefix=PREFIJO_API)
 aplicacion.include_router(translation_router, prefix=PREFIJO_API)
+
+# Fotos estáticas de atractivos servidas directamente en HTTPS desde el VPS
+_STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+_STATIC_DIR.mkdir(parents=True, exist_ok=True)
+aplicacion.mount("/static", StaticFiles(directory=str(_STATIC_DIR)), name="static")
 
 
 @aplicacion.get("/")

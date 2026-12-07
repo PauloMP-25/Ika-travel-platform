@@ -28,31 +28,31 @@ PERFILES: tuple[PerfilActividad, ...] = (
     PerfilActividad(
         "aventura en desierto",
         "aventura_desierto",
-        ("sandboarding", "aventura", "buggy", "tubular", "duna", "huacachina", "canon", "cañon"),
+        ("sandboarding", "aventura", "buggy", "tubular", "duna", "huacachina", "canon", "cañon", "cerro blanco", "moron", "morón"),
         0.90, (18, 32), 20, 40, 7, True,
     ),
     PerfilActividad(
         "naturaleza y biodiversidad marina",
         "naturaleza_marina",
-        ("naturaleza", "paracas", "reserva", "ballestas", "islas", "laguna", "oasis", "marina"),
+        ("naturaleza", "paracas", "reserva", "ballestas", "islas", "laguna", "oasis", "marina", "playa"),
         0.80, (17, 30), 25, 45, 7, True,
     ),
     PerfilActividad(
         "visita cultural y mística",
         "cultura_mistica",
-        ("cultural", "museo", "historia", "cachiche", "brujas", "luren", "catedral", "santuario"),
+        ("cultural", "museo", "historia", "cachiche", "brujas", "luren", "catedral", "santuario", "hacienda", "san josé", "san jose", "plaza"),
         0.40, (15, 34), 35, 60, 9, False,
     ),
     PerfilActividad(
         "enoturismo y gastronomía",
         "enoturismo_gastronomia",
-        ("vino", "pisco", "bodega", "tacama", "queirolo", "catador", "vitivinicola", "gastronomia"),
+        ("vino", "pisco", "bodega", "tacama", "queirolo", "catador", "vitivinicola", "gastronomia", "sotelo", "tres generaciones"),
         0.50, (16, 32), 30, 50, 8, False,
     ),
     PerfilActividad(
         "arqueología y misterio",
         "arqueologia_misterio",
-        ("lineas", "nazca", "geoglifos", "arqueologico", "acueductos", "palpa", "cahuachi"),
+        ("lineas", "líneas", "nazca", "nasca", "geoglifos", "arqueologico", "arqueologia", "acueductos", "cantalloc", "palpa", "cahuachi", "chauchilla", "tambo colorado"),
         0.70, (16, 33), 25, 45, 8, True,
     ),
 )

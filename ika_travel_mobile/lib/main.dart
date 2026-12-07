@@ -17,6 +17,7 @@ import 'screens/pantalla_bienvenida.dart';
 import 'screens/admin/pantalla_admin.dart';
 import 'screens/pantalla_permisos.dart';
 import 'services/auth_service.dart';
+import 'services/background_alertas_service.dart';
 import 'services/notificaciones_nativas_service.dart';
 import 'services/preferencias_service.dart';
 
@@ -27,6 +28,7 @@ void main() async {
   await AuthService().inicializar();
   await PreferenciasService().cargar();
   await NotificacionesNativasService().inicializar();
+  await BackgroundAlertasService.inicializarYRegistrar();
   runApp(const IkaTravelApp());
 }
 
