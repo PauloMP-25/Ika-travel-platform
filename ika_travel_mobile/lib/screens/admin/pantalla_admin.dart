@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../services/auth_service.dart';
+import '../pantalla_bienvenida.dart';
 import 'admin_alertas.dart';
 import 'admin_catalogo.dart';
 import 'admin_clima.dart';
@@ -96,6 +97,14 @@ class _PantallaAdminState extends State<PantallaAdmin> {
             ),
           ],
         ),
+        actions: [
+          IconButton(
+            tooltip: 'Cerrar sesión',
+            icon: const Icon(Icons.logout_rounded,
+                size: 20, color: TemaAdmin.rojo),
+            onPressed: _cerrarSesion,
+          ),
+        ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
           child: Container(height: 1, color: TemaAdmin.borde),
@@ -241,6 +250,17 @@ class _PantallaAdminState extends State<PantallaAdmin> {
     );
     if (confirmar != true) return;
     await AuthService().cerrarSesion();
+    if (!mounted) return;
+
+    // Hay que navegar a mano. Al iniciar sesión se limpia toda la pila para
+    // que este rol no tenga debajo pantallas de turista, y eso se lleva por
+    // delante el gate de arranque, que es quien normalmente reaccionaría a
+    // quedarse sin sesión. Sin esto, cerrar sesión no hacía nada visible y
+    // no había forma de salir del panel.
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const PantallaBienvenida()),
+      (_) => false,
+    );
   }
 
   String _iniciales(String nombre) {
