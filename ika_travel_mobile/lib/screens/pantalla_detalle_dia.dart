@@ -535,10 +535,21 @@ class _PantallaDetalleDiaState extends State<PantallaDetalleDia> {
       }
     }
 
+    final climaSnapshot = _climaActual != null
+        ? <String, dynamic>{
+            'temperatura':
+                (_climaActual!['temperatura_actual'] as num?)?.toDouble(),
+            'viento': (_climaActual!['velocidad_viento'] as num?)?.toDouble(),
+            'uv': (_climaActual!['indice_uv'] as num?)?.toDouble(),
+            'descripcion': _climaActual!['descripcion_clima']?.toString() ?? '',
+          }
+        : null;
+
     await ItinerarioService().crearYGuardarPlanDesdeIA(
       nombrePlan: nombreConfirmado,
       destinos: destinos,
       resumenIA: _textoRecomendacionIA,
+      climaAlCrear: climaSnapshot,
     );
 
     if (!mounted) return;

@@ -66,10 +66,19 @@ def seleccionar_perfil(slugs_categorias: list[str], nombre_atractivo: str) -> Pe
     nombre_normalizado = nombre_atractivo.lower()
     slugs_normalizados = [s.lower() for s in slugs_categorias]
 
+    # 1. Primero evaluar por nombre específico del atractivo (evita que "Islas Ballestas"
+    #    con slug genérico "aventura" caiga en "aventura_desierto" en vez de "naturaleza_marina").
     for perfil in PERFILES:
         for palabra in perfil.palabras_clave:
-            if palabra in nombre_normalizado or any(palabra in s for s in slugs_normalizados):
+            if palabra in nombre_normalizado:
                 return perfil
+
+    # 2. Luego evaluar por slugs de categorías
+    for perfil in PERFILES:
+        for palabra in perfil.palabras_clave:
+            if any(palabra in s for s in slugs_normalizados):
+                return perfil
+
     return _PERFIL_GENERAL
 
 

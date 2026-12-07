@@ -15,6 +15,8 @@ from src.modules.weather.schemas import (
     ClimaActualResponse,
     PronosticoResponse,
     RecomendacionResponse,
+    ReevaluacionPlanRequest,
+    ReevaluacionPlanResponse,
 )
 
 # Los endpoints son públicos (RN-02). Si se provee token en Authorization,
@@ -190,3 +192,16 @@ async def historial_destino(
     return await service.historial_cambios(
         db, destino=destino, horas=horas, limite=limite
     )
+
+
+@router.post("/plans/reevaluate", response_model=ReevaluacionPlanResponse)
+async def reevaluar_plan(
+    body: ReevaluacionPlanRequest,
+    usuario_opcional: User | None = Depends(obtener_usuario_opcional),
+    db: AsyncSession = Depends(obtener_bd),
+) -> ReevaluacionPlanResponse:
+    """Re-evalúa un plan turístico guardado comparando la recomendación previa y el clima
+    anterior contra el clima en vivo, proponiendo alternativas si alguna parada cambió."""
+    if not body.idioma and usuario_opcional and usuario_opcional.preferred_language:
+        body = body.model_copy(update={"idioma": usuario_opcional.preferred_language})
+    return await service.reevaluar_plan_guardado(db, body)

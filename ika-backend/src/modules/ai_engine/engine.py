@@ -11,7 +11,10 @@ from google import genai
 from google.genai import types
 
 from src.core.config import configuracion
-from src.modules.ai_engine.schemas import RecomendacionEnriquecida
+from src.modules.ai_engine.schemas import (
+    NarrativaReevaluacionPlan,
+    RecomendacionEnriquecida,
+)
 from src.shared.ai_logging import registrar_consumo_tokens
 
 logger = logging.getLogger(__name__)
@@ -101,4 +104,52 @@ class MotorGeminiClima:
                 )
                 continue
 
+        return None
+
+    async def reevaluar_plan_estructurado(
+        self, prompt_xml: str, idioma: str = "es"
+    ) -> Optional[NarrativaReevaluacionPlan]:
+        """Invoca a Gemini con el prompt dedicado de re-evaluación de planes guardados."""
+        if not self._api_key:
+            return None
+
+        modelos_a_probar: list[str] = [self._modelo]
+        for candidato in ("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"):
+            if candidato not in modelos_a_probar:
+                modelos_a_probar.append(candidato)
+
+        client = self._obtener_cliente()
+        for modelo_actual in modelos_a_probar:
+            t0 = time.time()
+            try:
+                resp = await asyncio.wait_for(
+                    client.aio.models.generate_content(
+                        model=modelo_actual,
+                        contents=prompt_xml,
+                        config=types.GenerateContentConfig(
+                            temperature=0.2,
+                            response_mime_type="application/json",
+                            response_schema=NarrativaReevaluacionPlan,
+                        ),
+                    ),
+                    timeout=self._timeout_segundos,
+                )
+                if not resp.text:
+                    continue
+                registrar_consumo_tokens(
+                    operacion="Re-evaluación Climática de Plan Guardado",
+                    modelo=modelo_actual,
+                    tiempo_segundos=time.time() - t0,
+                    usage_metadata=getattr(resp, "usage_metadata", None),
+                    detalles_extra=f"Idioma: {idioma}",
+                )
+                return NarrativaReevaluacionPlan.model_validate_json(resp.text)
+            except Exception as exc:
+                logger.warning(
+                    "[GEMINI-PLAN] Excepción con modelo %s (%s): %s",
+                    modelo_actual,
+                    type(exc).__name__,
+                    exc,
+                )
+                continue
         return None

@@ -64,6 +64,23 @@ void main() {
     await service.abrirPlanGuardado(creado);
     expect(service.itinerario?.id, creado.id);
 
+    final actualizado = await service.actualizarPlanGuardado(
+      planId: creado.id,
+      indiceDestino: 0,
+      nuevaParada: const PuntoItinerario(
+        id: 'museo',
+        nombre: 'Museo Regional de Ica',
+        descripcion: 'Alternativa segura',
+        coordenadas: LatLng(-14.0869, -75.7297),
+      ),
+      nuevoResumenIA: 'Re-evaluación IA actualizada',
+      nuevoClimaBase: const {'temperatura': 30, 'viento': 38},
+    );
+    expect(actualizado, isNotNull);
+    expect(actualizado!.destinos.first.nombre, 'Museo Regional de Ica');
+    expect(actualizado.resumenIA, 'Re-evaluación IA actualizada');
+    expect(actualizado.climaAlCrear?['viento'], 38);
+
     await service.eliminarPlanGuardado(creado.id);
     expect(service.planesGuardados.any((p) => p.id == creado.id), isFalse);
   });

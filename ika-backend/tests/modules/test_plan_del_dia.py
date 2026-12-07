@@ -111,3 +111,42 @@ def test_construir_plan_del_dia_genera_tres_franjas_distintas() -> None:
         assert b.horario_sugerido
         assert b.motivo
         assert len(b.objetos_recomendados) >= 3
+    # Islas Ballestas nunca debe asignarse a la franja nocturna
+    bloque_noche = next(b for b in bloques if b.franja == "noche")
+    assert "ballestas" not in bloque_noche.atractivo_nombre.lower()
+
+
+def test_seleccionar_perfil_islas_ballestas_es_naturaleza_marina() -> None:
+    from src.modules.weather.rules import seleccionar_perfil
+
+    perfil = seleccionar_perfil(["aventura", "naturaleza"], "Islas Ballestas")
+    assert perfil.codigo_categoria == "naturaleza_marina"
+
+
+def test_prompt_reevaluacion_plan_incluye_narrativa_previa_y_clima() -> None:
+    from src.modules.ai_engine.prompts.prompt_reevaluacion_plan import (
+        generar_prompt_reevaluacion_plan,
+    )
+
+    xml = generar_prompt_reevaluacion_plan(
+        nombre_plan="Mi Sábado en Ica",
+        recomendacion_anterior="Excelente clima en Huacachina ayer.",
+        paradas_resumen=[
+            {
+                "franja": "manana",
+                "horario_sugerido": "08:30 - 12:00",
+                "atractivo_nombre": "Islas Ballestas",
+                "estado": "reemplazar",
+                "alternativa_nombre": "Museo Regional de Ica",
+            }
+        ],
+        clima_anterior={"temperatura": 24, "viento": 10, "uv": 5, "descripcion": "Despejado"},
+        clima_actual={"temperatura": 31, "viento": 42, "uv": 11, "humedad": 40, "descripcion": "Viento fuerte"},
+        alertas_activas=["Paracas: Vientos Paracas > 40 km/h"],
+        alternativas_disponibles=["Museo Regional de Ica", "Viña Tacama"],
+        idioma="es",
+    )
+    assert "Mi Sábado en Ica" in xml
+    assert "Excelente clima en Huacachina ayer." in xml
+    assert "Museo Regional de Ica" in xml
+    assert "42 km/h" in xml

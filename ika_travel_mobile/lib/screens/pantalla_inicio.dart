@@ -14,6 +14,7 @@ import 'pantalla_detalle.dart';
 import 'pantalla_detalle_dia.dart';
 import 'pantalla_alertas.dart';
 import 'pantalla_mas.dart';
+import 'pantalla_mis_planes.dart';
 import 'pantalla_planer.dart';
 import 'pantalla_prestadores.dart';
 import 'pantalla_seguimiento_destino.dart';
@@ -703,6 +704,31 @@ class _PantallaInicioState extends State<PantallaInicio> {
                       colorTexto: colorTexto,
                       colorTarjeta: colorTarjeta,
                       destino: const PantallaSos(),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Row(
+                  children: [
+                    _tileAcceso(
+                      icono: Icons.bookmarks_rounded,
+                      etiqueta: 'Mis Planes',
+                      color: const Color(0xFF6A1B9A),
+                      colorTexto: colorTexto,
+                      colorTarjeta: colorTarjeta,
+                      destino: const PantallaMisPlanes(),
+                    ),
+                    const SizedBox(width: 12),
+                    _tileAcceso(
+                      icono: Icons.notifications_active_outlined,
+                      etiqueta: context.tr('alertas'),
+                      color: const Color(0xFF2E7D32),
+                      colorTexto: colorTexto,
+                      colorTarjeta: colorTarjeta,
+                      destino: const PantallaAlertas(),
                     ),
                   ],
                 ),

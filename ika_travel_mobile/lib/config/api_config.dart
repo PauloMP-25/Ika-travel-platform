@@ -84,6 +84,7 @@ class ApiConfig {
   static String get recommendationOfDay =>
       '$weatherBase/recommendation-of-the-day';
   static String get recommendations => '$weatherBase/recommendations';
+  static String get reevaluatePlan => '$weatherBase/plans/reevaluate';
 
   // --- AGENCIES & PRESTADORES FORMALES ---
   static String get agencies => '$baseUrl/api/v1/catalog/agencies';

@@ -45,11 +45,15 @@ from src.modules.weather.models import (
     WeatherSnapshot,
 )
 from src.modules.weather.schemas import (
+    AlternativaParada,
     BloquePlanDia,
     ClimaActual,
     ClimaActualResponse,
+    EstadoParadaEvaluada,
     PronosticoResponse,
     RecomendacionResponse,
+    ReevaluacionPlanRequest,
+    ReevaluacionPlanResponse,
 )
 from src.redis_client import cache_guardar_json, cache_obtener_json
 
@@ -595,7 +599,7 @@ def _clave_cache_rec_dia(
     prefs_norm = ",".join(sorted(p.strip().lower() for p in (preferencias_usuario or []) if p))
     raw = f"{idioma}|{prefs_norm}|{(estilo or '').lower()}|{(presupuesto or '').lower()}|{(compania or '').lower()}"
     digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
-    return f"weather:rec_dia_v2:{digest}"
+    return f"weather:rec_dia_v3:{digest}"
 
 
 def _objetos_para_bloque(codigo_perfil: str, franja: str, clima: ClimaActualResponse, idioma: str) -> list[str]:
@@ -631,6 +635,24 @@ def _objetos_para_bloque(codigo_perfil: str, franja: str, clima: ClimaActualResp
     return base[:4]
 
 
+def _es_solo_diurno(nombre_atractivo: str, codigo_perfil: str) -> bool:
+    """Destinos marinos, playas y cañón remoto no son viables ni seguros de noche."""
+    n = nombre_atractivo.lower()
+    if codigo_perfil == "naturaleza_marina":
+        return True
+    return any(
+        k in n
+        for k in ("ballestas", "paracas", "playa", "cañón", "canon", "marcona", "reserva")
+    )
+
+
+def _es_preferible_manana(nombre_atractivo: str, codigo_perfil: str) -> bool:
+    n = nombre_atractivo.lower()
+    return codigo_perfil in {"naturaleza_marina", "arqueologia_misterio"} or any(
+        k in n for k in ("ballestas", "cañón", "canon", "reserva", "nazca")
+    )
+
+
 def _construir_plan_del_dia(
     ranking: list[RecomendacionResponse],
     atractivos_por_id: dict[UUID, Attraction],
@@ -638,7 +660,7 @@ def _construir_plan_del_dia(
     idioma: str,
 ) -> list[BloquePlanDia]:
     """Arma un itinerario real de 3 paradas distintas (Mañana, Tarde y Noche)
-    cruzando el ranking PERTUR + clima actual."""
+    cruzando el ranking PERTUR + clima actual y respetando restricciones horarias reales."""
     en = (idioma or "es").strip().lower().startswith("en")
     franjas_cfg = [
         (
@@ -669,6 +691,13 @@ def _construir_plan_del_dia(
         elegido_atr: Attraction | None = None
         elegido_perfil = None
 
+        def _permitido_en_franja(atr: Attraction, perfil: rules.PerfilActividad) -> bool:
+            if franja == "noche" and _es_solo_diurno(atr.name, perfil.codigo_categoria):
+                return False
+            if franja == "tarde" and "ballestas" in atr.name.lower():
+                return False
+            return True
+
         # 1. Preferir un atractivo no usado cuyo perfil PERTUR calce con la franja
         for rec in ranking:
             if rec.atractivo_id in usados:
@@ -677,11 +706,31 @@ def _construir_plan_del_dia(
             if atr is None:
                 continue
             perfil = rules.seleccionar_perfil([c.slug for c in atr.categories], atr.name)
-            if perfil.codigo_categoria in perfiles_pref:
+            if not _permitido_en_franja(atr, perfil):
+                continue
+            if franja == "manana" and _es_preferible_manana(atr.name, perfil.codigo_categoria):
+                elegido_rec, elegido_atr, elegido_perfil = rec, atr, perfil
+                break
+            if perfil.codigo_categoria in perfiles_pref and elegido_rec is None:
+                elegido_rec, elegido_atr, elegido_perfil = rec, atr, perfil
+                if franja != "manana":
+                    break
+
+        # 2. Fallback: cualquier atractivo permitido en esa franja
+        if elegido_rec is None:
+            for rec in ranking:
+                if rec.atractivo_id in usados:
+                    continue
+                atr = atractivos_por_id.get(rec.atractivo_id)
+                if atr is None:
+                    continue
+                perfil = rules.seleccionar_perfil([c.slug for c in atr.categories], atr.name)
+                if not _permitido_en_franja(atr, perfil):
+                    continue
                 elegido_rec, elegido_atr, elegido_perfil = rec, atr, perfil
                 break
 
-        # 2. Si no hubo match de perfil, tomar el mejor disponible del ranking
+        # 3. Último recurso si hubiera < 3 atractivos en BD de pruebas
         if elegido_rec is None:
             for rec in ranking:
                 if rec.atractivo_id in usados:
@@ -739,6 +788,260 @@ def _construir_plan_del_dia(
         )
 
     return bloques
+
+
+async def reevaluar_plan_guardado(
+    db: AsyncSession,
+    req: ReevaluacionPlanRequest,
+) -> ReevaluacionPlanResponse:
+    """Re-evalúa un plan guardado comparando su narrativa/clima anterior contra el clima
+    en vivo de Ica y propone alternativas seguras del catálogo PERTUR si algo cambió."""
+    from src.modules.ai_engine.prompts.prompt_reevaluacion_plan import (
+        generar_prompt_reevaluacion_plan,
+    )
+    from src.modules.ai_engine.recommender import _obtener_motor_gemini
+
+    idioma = (req.idioma or "es").strip().lower()
+    en = idioma.startswith("en")
+    atractivos_activos = await _atractivos_activos(db)
+    atractivos_por_id = {str(a.id): a for a in atractivos_activos}
+    atractivos_por_nombre = {a.name.lower(): a for a in atractivos_activos}
+
+    clima_region = await obtener_clima_actual(db)
+    ranking = await listar_recomendaciones(db)
+    ranking_por_id = {str(r.atractivo_id): r for r in ranking}
+
+    alertas_objs = await listar_alertas_activas(db, excluir_leidas=False)
+    alertas_texto = [f"{a.zone}: {a.message}" for a in alertas_objs[:5]]
+
+    # 1. Detectar si el clima cambió respecto al momento en que se guardó el plan
+    hubo_cambio = False
+    motivos_cambio: list[str] = []
+    if req.clima_anterior:
+        t_prev = req.clima_anterior.get("temperatura")
+        v_prev = req.clima_anterior.get("viento")
+        if t_prev is not None and abs(clima_region.temperatura_actual - float(t_prev)) >= 4.0:
+            hubo_cambio = True
+            motivos_cambio.append(
+                f"temperatura ({float(t_prev):.0f}°C → {clima_region.temperatura_actual:.0f}°C)"
+            )
+        if v_prev is not None and abs(clima_region.velocidad_viento - float(v_prev)) >= 12.0:
+            hubo_cambio = True
+            motivos_cambio.append(
+                f"viento ({float(v_prev):.0f} → {clima_region.velocidad_viento:.0f} km/h)"
+            )
+    if clima_region.indice_uv >= 11 or clima_region.velocidad_viento >= 35 or any(
+        a.severity == "high" for a in alertas_objs
+    ):
+        hubo_cambio = True
+        motivos_cambio.append("alerta o condición climática exigente activa")
+
+    nombres_en_plan = {p.atractivo_nombre.lower() for p in req.paradas}
+    paradas_evaluadas: list[EstadoParadaEvaluada] = []
+    paradas_prompt: list[dict] = []
+    alternativas_usadas: set[str] = set()
+
+    for idx, parada in enumerate(req.paradas):
+        atr = (
+            atractivos_por_id.get(parada.atractivo_id or "")
+            or atractivos_por_nombre.get(parada.atractivo_nombre.lower())
+        )
+        if atr is None:
+            for cand in atractivos_activos:
+                if parada.atractivo_nombre.lower() in cand.name.lower() or cand.name.lower() in parada.atractivo_nombre.lower():
+                    atr = cand
+                    break
+
+        franja = parada.franja.lower() if parada.franja else ("manana" if idx == 0 else ("tarde" if idx == 1 else "noche"))
+        if atr is not None:
+            perfil = rules.seleccionar_perfil([c.slug for c in atr.categories], atr.name)
+            rec_actual = ranking_por_id.get(str(atr.id))
+            score_actual = rec_actual.score if rec_actual else 0.75
+            inviable_por_horario = (
+                ("noche" in franja or "evening" in parada.horario_sugerido.lower() or "18:30" in parada.horario_sugerido)
+                and _es_solo_diurno(atr.name, perfil.codigo_categoria)
+            )
+            riesgo_clima = score_actual < 0.50 or (
+                perfil.codigo_categoria in {"naturaleza_marina", "aventura_desierto"}
+                and clima_region.velocidad_viento >= 35
+            )
+            precaucion = (
+                not riesgo_clima
+                and not inviable_por_horario
+                and (score_actual < 0.75 or clima_region.indice_uv >= 10)
+            )
+        else:
+            perfil = rules._PERFIL_GENERAL
+            score_actual = 0.75
+            inviable_por_horario = False
+            riesgo_clima = False
+            precaucion = clima_region.indice_uv >= 10
+
+        alternativa: AlternativaParada | None = None
+        if riesgo_clima or inviable_por_horario:
+            estado = "reemplazar"
+            # Buscar mejor alternativa segura que no esté ya en el plan
+            for r in ranking:
+                cand_atr = atractivos_por_id.get(str(r.atractivo_id))
+                if cand_atr is None:
+                    continue
+                if cand_atr.name.lower() in nombres_en_plan or str(cand_atr.id) in alternativas_usadas:
+                    continue
+                cand_perfil = rules.seleccionar_perfil([c.slug for c in cand_atr.categories], cand_atr.name)
+                if ("noche" in franja or "18:30" in parada.horario_sugerido) and _es_solo_diurno(
+                    cand_atr.name, cand_perfil.codigo_categoria
+                ):
+                    continue
+                if r.score >= 0.65:
+                    alternativas_usadas.add(str(cand_atr.id))
+                    alternativa = AlternativaParada(
+                        atractivo_id=cand_atr.id,
+                        atractivo_nombre=cand_atr.name,
+                        categoria=cand_perfil.nombre,
+                        latitud=float(cand_atr.latitude),
+                        longitud=float(cand_atr.longitude),
+                        motivo=(
+                            f"Safer option ({cand_perfil.nombre}) under current weather and schedule."
+                            if en
+                            else f"Alternativa más segura ({cand_perfil.nombre}) para el clima y horario actual."
+                        ),
+                    )
+                    break
+
+            if inviable_por_horario:
+                motivo_parada = (
+                    f"{parada.atractivo_nombre} is not recommended in the evening/night slot."
+                    if en
+                    else f"{parada.atractivo_nombre} no es recomendable en horario nocturno; conviene reemplazarla."
+                )
+            else:
+                motivo_parada = (
+                    f"Weather conditions shifted for {parada.atractivo_nombre} ({clima_region.velocidad_viento:.0f} km/h wind)."
+                    if en
+                    else f"Las condiciones climáticas cambiaron para {parada.atractivo_nombre} (viento {clima_region.velocidad_viento:.0f} km/h)."
+                )
+        elif precaucion:
+            estado = "precaucion"
+            motivo_parada = (
+                f"Viable with extra sun/wind protection ({clima_region.temperatura_actual:.0f} °C, UV {clima_region.indice_uv:.0f})."
+                if en
+                else f"Sigue siendo viable con precaución extra ({clima_region.temperatura_actual:.0f} °C, UV {clima_region.indice_uv:.0f})."
+            )
+        else:
+            estado = "optimo"
+            motivo_parada = (
+                f"Still optimal right now ({clima_region.temperatura_actual:.0f} °C, {clima_region.velocidad_viento:.0f} km/h wind)."
+                if en
+                else f"Se mantiene en condiciones óptimas ({clima_region.temperatura_actual:.0f} °C, viento {clima_region.velocidad_viento:.0f} km/h)."
+            )
+
+        paradas_evaluadas.append(
+            EstadoParadaEvaluada(
+                franja=franja,
+                horario_sugerido=parada.horario_sugerido,
+                atractivo_nombre=parada.atractivo_nombre,
+                estado=estado,
+                score_actual=round(score_actual, 2),
+                motivo=motivo_parada,
+                objetos_actualizados=_objetos_para_bloque(
+                    perfil.codigo_categoria, franja, clima_region, idioma
+                ),
+                alternativa_sugerida=alternativa,
+            )
+        )
+        paradas_prompt.append(
+            {
+                "franja": franja,
+                "horario_sugerido": parada.horario_sugerido,
+                "atractivo_nombre": parada.atractivo_nombre,
+                "estado": estado,
+                "alternativa_nombre": alternativa.atractivo_nombre if alternativa else "",
+            }
+        )
+
+    hay_reemplazo = any(p.estado == "reemplazar" for p in paradas_evaluadas)
+    hay_precaucion = any(p.estado == "precaucion" for p in paradas_evaluadas)
+    estado_general = "riesgo" if hay_reemplazo else ("ajustar" if (hay_precaucion or hubo_cambio) else "optimo")
+
+    clima_actual_dict = {
+        "temperatura": round(clima_region.temperatura_actual, 1),
+        "viento": round(clima_region.velocidad_viento, 1),
+        "uv": round(clima_region.indice_uv, 1),
+        "humedad": round(clima_region.humedad, 1),
+        "descripcion": clima_region.descripcion_clima,
+    }
+
+    # 2. Invocar al nuevo prompt dedicado de Gemini para narrativa comparativa
+    alternativas_nombres = [a.name for a in atractivos_activos if a.name.lower() not in nombres_en_plan][:8]
+    prompt_xml = generar_prompt_reevaluacion_plan(
+        nombre_plan=req.nombre_plan,
+        recomendacion_anterior=req.recomendacion_anterior,
+        paradas_resumen=paradas_prompt,
+        clima_anterior=req.clima_anterior,
+        clima_actual=clima_actual_dict,
+        alertas_activas=alertas_texto,
+        alternativas_disponibles=alternativas_nombres,
+        idioma=idioma,
+    )
+
+    motor = _obtener_motor_gemini()
+    narrativa_ia = await motor.reevaluar_plan_estructurado(prompt_xml, idioma=idioma)
+
+    if narrativa_ia is not None:
+        resumen_cambio = narrativa_ia.resumen_cambio
+        narrativa_actualizada = narrativa_ia.narrativa_actualizada
+        fuente_motor = "gemini"
+    else:
+        fuente_motor = "fallback"
+        if en:
+            if hay_reemplazo:
+                resumen_cambio = "Adjustments suggested based on current weather or schedule."
+                narrativa_actualizada = (
+                    f"Compared to your saved plan '{req.nombre_plan}', current conditions in Ica "
+                    f"({clima_region.temperatura_actual:.0f} °C, wind {clima_region.velocidad_viento:.0f} km/h, UV {clima_region.indice_uv:.0f}) "
+                    "recommend replacing the flagged stop with the safer alternative suggested below."
+                )
+            else:
+                resumen_cambio = "Your saved plan remains favorable under current Ica weather."
+                narrativa_actualizada = (
+                    f"Your saved recommendation for '{req.nombre_plan}' is still valid today "
+                    f"({clima_region.temperatura_actual:.0f} °C, wind {clima_region.velocidad_viento:.0f} km/h, {clima_region.descripcion_clima}). "
+                    "You can head straight to the map and start GPS navigation."
+                )
+        else:
+            if hay_reemplazo:
+                resumen_cambio = "Conviene ajustar al menos una parada según el clima u horario actual."
+                narrativa_actualizada = (
+                    f"Revisando tu plan '{req.nombre_plan}' frente a la recomendación anterior, "
+                    f"el clima actual en Ica ({clima_region.temperatura_actual:.0f} °C, viento {clima_region.velocidad_viento:.0f} km/h, UV {clima_region.indice_uv:.0f}) "
+                    "sugiere aplicar la alternativa más segura marcada abajo antes de iniciar tu ruta GPS."
+                )
+            elif hubo_cambio:
+                detalle = ", ".join(motivos_cambio) if motivos_cambio else "el clima actual"
+                resumen_cambio = f"Se detectaron variaciones en {detalle}; tu plan sigue viable con precauciones."
+                narrativa_actualizada = (
+                    f"Tu recomendación anterior para '{req.nombre_plan}' se mantiene vigente, pero considera "
+                    f"las condiciones actuales ({clima_region.temperatura_actual:.0f} °C, viento {clima_region.velocidad_viento:.0f} km/h, {clima_region.descripcion_clima}) "
+                    "y revisa la lista actualizada de qué llevar en cada parada."
+                )
+            else:
+                resumen_cambio = "El clima se mantiene estable: tu plan guardado sigue en condiciones óptimas."
+                narrativa_actualizada = (
+                    f"La recomendación anterior de '{req.nombre_plan}' continúa completamente vigente con el clima actual "
+                    f"({clima_region.temperatura_actual:.0f} °C, viento {clima_region.velocidad_viento:.0f} km/h, {clima_region.descripcion_clima}). "
+                    "Puedes abrir el mapa e iniciar la navegación GPS con tranquilidad."
+                )
+
+    return ReevaluacionPlanResponse(
+        estado_general=estado_general,
+        hubo_cambio_climatico=hubo_cambio or hay_reemplazo,
+        resumen_cambio=resumen_cambio,
+        narrativa_actualizada=narrativa_actualizada,
+        clima_actual_resumen=clima_actual_dict,
+        paradas_evaluadas=paradas_evaluadas,
+        fuente_motor=fuente_motor,
+        generated_at=datetime.now(tz=timezone.utc),
+    )
 
 
 def _hubo_cambio_climatico_brusco(

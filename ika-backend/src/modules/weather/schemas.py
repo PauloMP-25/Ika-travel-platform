@@ -156,3 +156,52 @@ class HistoryResponse(BaseModel):
 
     destino: str
     cambios: list[CambioHistorial]
+
+
+# ======================================================================
+# Re-evaluación climática de un plan turístico guardado
+# ======================================================================
+class ParadaPlanInput(BaseModel):
+    franja: str = "dia"
+    horario_sugerido: str = ""
+    atractivo_id: str | None = None
+    atractivo_nombre: str
+
+
+class AlternativaParada(BaseModel):
+    atractivo_id: UUID
+    atractivo_nombre: str
+    categoria: str
+    latitud: float
+    longitud: float
+    motivo: str
+
+
+class EstadoParadaEvaluada(BaseModel):
+    franja: str
+    horario_sugerido: str
+    atractivo_nombre: str
+    estado: str = Field(..., description="optimo | precaucion | reemplazar")
+    score_actual: float = Field(..., ge=0, le=1)
+    motivo: str
+    objetos_actualizados: list[str] = []
+    alternativa_sugerida: AlternativaParada | None = None
+
+
+class ReevaluacionPlanRequest(BaseModel):
+    nombre_plan: str = Field(..., min_length=1, max_length=160)
+    recomendacion_anterior: str = ""
+    idioma: str = "es"
+    clima_anterior: dict | None = None
+    paradas: list[ParadaPlanInput] = Field(..., min_length=1, max_length=10)
+
+
+class ReevaluacionPlanResponse(BaseModel):
+    estado_general: str = Field(..., description="optimo | ajustar | riesgo")
+    hubo_cambio_climatico: bool
+    resumen_cambio: str
+    narrativa_actualizada: str
+    clima_actual_resumen: dict
+    paradas_evaluadas: list[EstadoParadaEvaluada]
+    fuente_motor: str = "gemini"
+    generated_at: datetime

@@ -279,6 +279,9 @@ class ItinerarioViaje {
   /// Resumen de recomendación IA asociada al plan (cuando nace desde Recomendación del Día)
   final String? resumenIA;
 
+  /// Snapshot breve del clima al momento de crear/re-evaluar el plan
+  final Map<String, dynamic>? climaAlCrear;
+
   const ItinerarioViaje({
     required this.id,
     required this.titulo,
@@ -286,6 +289,7 @@ class ItinerarioViaje {
     this.tramos = const [],
     required this.fechaCreacion,
     this.resumenIA,
+    this.climaAlCrear,
   });
 
   PuntoItinerario? get origen => puntos.isNotEmpty ? puntos.first : null;
@@ -352,6 +356,7 @@ class ItinerarioViaje {
     List<PuntoItinerario>? puntos,
     List<TramoRuta>? tramos,
     String? resumenIA,
+    Map<String, dynamic>? climaAlCrear,
   }) =>
       ItinerarioViaje(
         id: id ?? this.id,
@@ -360,6 +365,7 @@ class ItinerarioViaje {
         tramos: tramos ?? this.tramos,
         fechaCreacion: fechaCreacion,
         resumenIA: resumenIA ?? this.resumenIA,
+        climaAlCrear: climaAlCrear ?? this.climaAlCrear,
       );
 
   Map<String, dynamic> toJson() => {
@@ -369,6 +375,7 @@ class ItinerarioViaje {
         'tramos': tramos.map((t) => t.toJson()).toList(),
         'fechaCreacion': fechaCreacion.toIso8601String(),
         if (resumenIA != null) 'resumenIA': resumenIA,
+        if (climaAlCrear != null) 'climaAlCrear': climaAlCrear,
       };
 
   factory ItinerarioViaje.fromJson(Map<String, dynamic> json) =>
@@ -383,6 +390,9 @@ class ItinerarioViaje {
             .toList(),
         fechaCreacion: DateTime.parse(json['fechaCreacion'] as String),
         resumenIA: json['resumenIA'] as String?,
+        climaAlCrear: json['climaAlCrear'] is Map
+            ? Map<String, dynamic>.from(json['climaAlCrear'] as Map)
+            : null,
       );
 
   /// Crea un itinerario vacío listo para usar

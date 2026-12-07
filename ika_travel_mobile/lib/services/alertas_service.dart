@@ -461,15 +461,32 @@ class AlertasService {
   // Notificación Flotante In-App (Estilo WhatsApp)
   // ---------------------------------------------------------------
 
+  final Map<String, DateTime> _huellasNotificadas = {};
+
+  String _huellaAlerta(AlertaClima alerta) {
+    return '${alerta.destino.trim().toLowerCase()}|'
+        '${alerta.titulo.trim().toLowerCase()}|'
+        '${alerta.motivoCambio.trim().toLowerCase()}';
+  }
+
   void _evaluarYNotificarNuevasAlertas(List<AlertaClima> alertas) {
     if (!configNotifier.value.pushHabilitado) return;
+    final ahora = DateTime.now();
 
     for (final alerta in alertas) {
       if (!alerta.activa) continue;
       if (_alertasNotificadas.contains(alerta.id)) continue;
 
-      // Registrar como notificada para no repetir
+      final huella = _huellaAlerta(alerta);
+      final ultimaVez = _huellasNotificadas[huella];
+      if (ultimaVez != null && ahora.difference(ultimaVez).inMinutes < 30) {
+        _alertasNotificadas.add(alerta.id);
+        continue;
+      }
+
+      // Registrar por ID y por huella de contenido para evitar notificaciones duplicadas
       _alertasNotificadas.add(alerta.id);
+      _huellasNotificadas[huella] = ahora;
 
       final destino = alerta.destino.toLowerCase();
       final esParacas = destino.contains('paracas');

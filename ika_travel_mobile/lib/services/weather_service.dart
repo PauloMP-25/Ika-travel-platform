@@ -182,8 +182,14 @@ class WeatherService {
           final recGuardada = cache['recomendacion'] as Map<String, dynamic>?;
           final climaBase = cache['clima_base'] as Map<String, dynamic>?;
 
+          final tienePlanDelDia =
+              recGuardada != null &&
+              recGuardada['plan_del_dia'] is List &&
+              (recGuardada['plan_del_dia'] as List).isNotEmpty;
+
           if (guardadoEn != null &&
               recGuardada != null &&
+              tienePlanDelDia &&
               idiomaGuardado == idiomaActual &&
               DateTime.now().difference(guardadoEn).inSeconds <
                   _ttlCacheSegundos) {
@@ -308,6 +314,52 @@ class WeatherService {
     }
 
     return _geminiService.obtenerCatalogoRecomendacionesOffline();
+  }
+
+  /// 5. Re-evaluar un plan turístico guardado comparando la recomendación anterior
+  ///    y el clima previo contra el clima actual en vivo (nuevo flujo/prompt IA).
+  Future<Map<String, dynamic>?> reevaluarPlanGuardado({
+    required String nombrePlan,
+    required String recomendacionAnterior,
+    required List<Map<String, dynamic>> paradas,
+    Map<String, dynamic>? climaAnterior,
+  }) async {
+    try {
+      final user = AuthService().usuarioActual;
+      final headers = <String, String>{
+        'Content-Type': 'application/json',
+        ...ApiConfig.defaultHeaders,
+      };
+      if (user?.token != null && user!.token!.isNotEmpty) {
+        headers['Authorization'] = 'Bearer ${user.token}';
+      }
+
+      final payload = <String, dynamic>{
+        'nombre_plan': nombrePlan,
+        'recomendacion_anterior': recomendacionAnterior,
+        'idioma': idiomaActivo.value.languageCode,
+        'clima_anterior': climaAnterior,
+        'paradas': paradas,
+      };
+
+      final response = await http
+          .post(
+            Uri.parse(ApiConfig.reevaluatePlan),
+            headers: headers,
+            body: jsonEncode(payload),
+          )
+          .timeout(const Duration(seconds: 25));
+
+      if (response.statusCode == 200) {
+        final body = utf8.decode(response.bodyBytes);
+        if (body.isNotEmpty) {
+          return json.decode(body) as Map<String, dynamic>;
+        }
+      }
+    } catch (e) {
+      debugPrint('[WeatherService] Error re-evaluando plan guardado: $e');
+    }
+    return null;
   }
 
   // 5. Obtener recomendación específica para un atractivo

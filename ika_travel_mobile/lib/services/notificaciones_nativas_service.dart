@@ -117,7 +117,11 @@ class NotificacionesNativasService {
         iOS: iosDetails,
       );
 
-      final idNotif = alerta.id.hashCode.abs() % 100000;
+      // ID determinista basado en destino + título + cuerpo para evitar duplicados
+      // cuando el backend emite dos alertas con distinto UUID pero el mismo contenido.
+      final huella =
+          '${alerta.destino.trim().toLowerCase()}|${alerta.titulo.trim().toLowerCase()}|${cuerpo.trim().toLowerCase()}';
+      final idNotif = huella.hashCode.abs() % 100000;
       await _plugin.show(
         idNotif,
         titulo,

@@ -192,12 +192,12 @@ FOTOS_ATRACTIVOS: dict[str, list[str]] = {
 }
 
 AGENCIAS = [
-    ("Huacachina Tours S.A.C.", "20279428570", True, "DIR-ICA-0104", "+51 942 401 695", "reservas@huacachinatours.com", "Av. La Angostura 355, Res. La Angostura, Ica", "Lunes a Domingo: 08:00 - 18:30", -14.0521, -75.7578),
-    ("Paracas Explorer S.A.C.", "20494796202", True, "DIR-ICA-0188", "+51 926 899 756", "reservas@paracasexplorer.com", "AA.HH. Alan García Pérez Mz. D Lt. 09, El Chaco, Paracas", "Lunes a Domingo: 06:30 - 17:30", -13.8414, -76.2594),
-    ("Paracas Overland S.A.C.", "20452616549", True, "DIR-ICA-0215", "+51 940 222 256", "info@paracasoverland.com.pe", "AA.HH. Alberto Tataje Muñoz Mz. B Lt. 7, El Chaco, Paracas", "Lunes a Domingo: 07:00 - 18:00", -13.8419, -76.2599),
-    ("Candelabro Travel S.A.C.", "20452606233", True, "DIR-ICA-0290", "+51 56 257557", "informes@candelabrotravel.pe", "Av. La Angostura 355, Mza. A Lt. 47, Res. La Angostura, Ica", "Lunes a Domingo: 08:00 - 18:00", -14.0523, -75.7575),
-    ("Ballestas Expeditions Travel Agency S.R.L.", "20494587115", True, "DIR-ICA-0312", "+51 956 792 436", "reservas@ballestasexpeditions.pe", "Malecón El Chaco, Paracas, Pisco, Ica", "Lunes a Domingo: 07:00 - 17:00", -13.8417, -76.2597),
-    ("Ica Aventura Tours Express E.I.R.L.", "20609998811", False, None, "+51 956 001 122", "informes@icaaventuraexpress.pe", "Av. Arenales 350, Ica", "Lunes a Domingo: 09:00 - 16:00", -14.0678, -75.7286),
+    ("Huacachina Tours S.A.C.", "20279428570", True, "DIR-ICA-0104", "+51 942 401 695", "reservas@huacachinatours.com", "Av. La Angostura 355, Res. La Angostura, Ica", "Lunes a Domingo: 08:00 - 18:30", -14.049680, -75.754250),
+    ("Paracas Explorer S.A.C.", "20494796202", True, "DIR-ICA-0188", "+51 926 899 756", "reservas@paracasexplorer.com", "AA.HH. Alan García Pérez Mz. D Lt. 09, El Chaco, Paracas", "Lunes a Domingo: 06:30 - 17:30", -13.834270, -76.249250),
+    ("Paracas Overland S.A.C.", "20452616549", True, "DIR-ICA-0215", "+51 940 222 256", "info@paracasoverland.com.pe", "AA.HH. Alberto Tataje Muñoz Mz. B Lt. 7, El Chaco, Paracas", "Lunes a Domingo: 07:00 - 18:00", -13.832336, -76.247150),
+    ("Candelabro Travel S.A.C.", "20452606233", True, "DIR-ICA-0290", "+51 56 257557", "informes@candelabrotravel.pe", "Av. La Angostura 355, Mza. A Lt. 47, Res. La Angostura, Ica", "Lunes a Domingo: 08:00 - 18:00", -14.049418, -75.753946),
+    ("Ballestas Expeditions Travel Agency S.R.L.", "20494587115", True, "DIR-ICA-0312", "+51 956 792 436", "reservas@ballestasexpeditions.pe", "Av. Alberto Tataje C-1, Malecón El Chaco, Paracas, Pisco, Ica", "Lunes a Domingo: 07:00 - 17:00", -13.831199, -76.246675),
+    ("Ica Aventura Tours Express E.I.R.L.", "20609998811", False, None, "+51 956 001 122", "informes@icaaventuraexpress.pe", "Av. Arenales 350, Ica", "Lunes a Domingo: 09:00 - 16:00", -14.067800, -75.728600),
 ]
 
 # agencia_ruc, atractivo_nombre, nombre_tour, descripción, precio, horas

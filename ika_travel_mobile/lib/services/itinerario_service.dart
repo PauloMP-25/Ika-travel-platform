@@ -102,6 +102,7 @@ class ItinerarioService {
     required String nombrePlan,
     required List<PuntoItinerario> destinos,
     String? resumenIA,
+    Map<String, dynamic>? climaAlCrear,
   }) async {
     await cargarPlanesGuardados();
     final origenActual =
@@ -119,6 +120,7 @@ class ItinerarioService {
       tramos: const [],
       fechaCreacion: DateTime.now(),
       resumenIA: resumenIA,
+      climaAlCrear: climaAlCrear,
     );
     itinerarioNotifier.value = nuevo;
     estadoCalculoNotifier.value = EstadoCalculo.inactivo;
@@ -127,6 +129,48 @@ class ItinerarioService {
     final actualizados = [nuevo, ...planesGuardadosNotifier.value];
     await _persistirPlanesGuardados(actualizados);
     return nuevo;
+  }
+
+  /// Actualiza la narrativa IA y/o reemplaza una parada dentro de un plan guardado.
+  Future<ItinerarioViaje?> actualizarPlanGuardado({
+    required String planId,
+    int? indiceDestino,
+    PuntoItinerario? nuevaParada,
+    String? nuevoResumenIA,
+    Map<String, dynamic>? nuevoClimaBase,
+  }) async {
+    await cargarPlanesGuardados();
+    final idxPlan = planesGuardadosNotifier.value.indexWhere((p) => p.id == planId);
+    if (idxPlan < 0) return null;
+
+    final planOriginal = planesGuardadosNotifier.value[idxPlan];
+    var nuevosPuntos = List<PuntoItinerario>.from(planOriginal.puntos);
+    var nuevosTramos = planOriginal.tramos;
+
+    if (indiceDestino != null &&
+        nuevaParada != null &&
+        indiceDestino >= 0 &&
+        (indiceDestino + 1) < nuevosPuntos.length) {
+      nuevosPuntos[indiceDestino + 1] = nuevaParada;
+      nuevosTramos = const [];
+    }
+
+    final actualizado = planOriginal.copyWith(
+      puntos: nuevosPuntos,
+      tramos: nuevosTramos,
+      resumenIA: nuevoResumenIA ?? planOriginal.resumenIA,
+      climaAlCrear: nuevoClimaBase ?? planOriginal.climaAlCrear,
+    );
+
+    final listaNueva = List<ItinerarioViaje>.from(planesGuardadosNotifier.value);
+    listaNueva[idxPlan] = actualizado;
+    await _persistirPlanesGuardados(listaNueva);
+
+    if (itinerarioNotifier.value?.id == planId) {
+      itinerarioNotifier.value = actualizado;
+      await guardarItinerario();
+    }
+    return actualizado;
   }
 
   /// Guarda el itinerario activo en la biblioteca con un nombre personalizado.
