@@ -9,7 +9,7 @@ import '../config/api_config.dart';
 import '../config/colores_tema.dart';
 import '../config/tema.dart';
 import '../services/auth_service.dart';
-import 'pantalla_permisos.dart';
+import 'main_scaffold.dart';
 
 class PantallaVerificarCorreo extends StatefulWidget {
   final String email;
@@ -147,9 +147,9 @@ class _PantallaVerificarCorreoState extends State<PantallaVerificarCorreo> {
 
       if (resp.statusCode == 200) {
         // Inicia sesión automáticamente ahora que la cuenta está verificada
-        await AuthService().iniciarSesionConEmail(
-          email: widget.email.trim(),
-          password: widget.password,
+        await AuthService().login(
+          widget.email.trim(),
+          widget.password,
         );
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
@@ -159,7 +159,7 @@ class _PantallaVerificarCorreoState extends State<PantallaVerificarCorreo> {
           ),
         );
         Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (_) => const PantallaPermisos()),
+          MaterialPageRoute(builder: (_) => const MainScaffold()),
           (_) => false,
         );
       } else {
