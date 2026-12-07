@@ -210,6 +210,13 @@ void main() {
         await tester.pumpAndSettle();
       }
 
+      // Los filtros empiezan plegados: ocupaban casi una cuarta parte de la
+      // pantalla antes de que se viera la primera actividad. Hay que abrirlos.
+      expect(find.byKey(const ValueKey('filtro_categoria_Aventura')),
+          findsNothing,
+          reason: 'los filtros deben empezar plegados');
+      await tocar(const Key('alternar_filtros'));
+
       await tocar(const ValueKey('filtro_categoria_Aventura'));
       expect(find.text('3 lugares en Ica'), findsOneWidget);
       expect(find.text('Oasis de Huacachina'), findsOneWidget);

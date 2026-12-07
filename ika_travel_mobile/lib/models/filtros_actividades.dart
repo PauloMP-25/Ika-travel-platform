@@ -67,6 +67,14 @@ class FiltrosActividades<T> {
   bool get hayFiltros =>
       _seleccion.values.any((valores) => valores.isNotEmpty) || hayTextoBusqueda;
 
+  /// Cuántos filtros hay puestos, sumando todos los grupos.
+  ///
+  /// Lo usa la insignia de la barra de filtros plegada: sin un número ahí,
+  /// quien pliega los filtros pierde de vista que la lista está recortada.
+  /// El texto de búsqueda no cuenta: ya se ve escrito en su propia caja.
+  int get totalSeleccionados =>
+      _seleccion.values.fold(0, (suma, valores) => suma + valores.length);
+
   Set<String> seleccionados(String grupo) =>
       Set<String>.unmodifiable(_seleccion[grupo] ?? const <String>{});
 

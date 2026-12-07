@@ -30,6 +30,12 @@ class _PantallaActividadesState extends State<PantallaActividades> {
 
   List<LugarIca> _lugares = const [];
   List<String> _categorias = const [];
+
+  /// Las tres filas de filtros ocupaban unos 200 px de alto, casi una cuarta
+  /// parte de la pantalla, antes de que se viera la primera actividad. Van
+  /// plegadas y se abren a mano; lo que esté filtrado se sigue viendo plegado,
+  /// para que nadie se quede mirando una lista corta sin saber por qué.
+  bool _filtrosAbiertos = false;
   bool _cargando = true;
 
   @override
@@ -214,9 +220,133 @@ class _PantallaActividadesState extends State<PantallaActividades> {
   /// Fila de categorías más las de zona y tipo, derivadas de los mismos
   /// lugares. Mantiene el estilo de chips original de la pantalla.
   Widget _filtrosVisuales(Color colorTexto) {
+    final activos = _filtros.hayFiltros;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        _cabeceraFiltros(colorTexto, activos),
+        if (!_filtrosAbiertos && activos) _resumenFiltros(),
+        if (_filtrosAbiertos) ..._cuerpoFiltros(colorTexto),
+      ],
+    );
+  }
+
+  /// Barra que abre y cierra los filtros, con el número de filtros puestos.
+  Widget _cabeceraFiltros(Color colorTexto, bool activos) {
+    final total = _filtros.totalSeleccionados;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: InkWell(
+        key: const Key('alternar_filtros'),
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => setState(() => _filtrosAbiertos = !_filtrosAbiertos),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            children: [
+              Icon(Icons.tune_rounded,
+                  size: 18, color: TemaApp.textoSecundario(context)),
+              const SizedBox(width: 8),
+              Text(
+                _filtrosAbiertos
+                    ? context.tr('ocultar_filtros')
+                    : context.tr('filtros'),
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: colorTexto,
+                ),
+              ),
+              if (total > 0) ...[
+                const SizedBox(width: 7),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: AppColores.naranjaBoton,
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Text(
+                    '$total',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ],
+              const Spacer(),
+              if (activos)
+                TextButton(
+                  key: const Key('limpiar_filtros'),
+                  onPressed: _limpiarFiltros,
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColores.naranjaBoton,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    minimumSize: const Size(0, 30),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Text(
+                    context.tr('limpiar_filtros'),
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+              Icon(
+                _filtrosAbiertos
+                    ? Icons.expand_less_rounded
+                    : Icons.expand_more_rounded,
+                size: 20,
+                color: TemaApp.textoSecundario(context),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Con los filtros plegados, se enseña qué está aplicado: una lista corta
+  /// sin explicación parece un fallo de la app.
+  Widget _resumenFiltros() {
+    final puestos = <String>[
+      for (final g in [
+        FiltrosActividades.categoria,
+        FiltrosActividades.zona,
+        FiltrosActividades.tipo,
+      ])
+        ..._filtros.seleccionados(g),
+    ];
+    if (puestos.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          for (final v in puestos)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppColores.naranjaBoton.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                _etiquetaCategoria(v),
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColores.naranjaBoton,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _cuerpoFiltros(Color colorTexto) {
+    return [
         _filaFiltros(
           etiqueta: context.tr('filtrar_categoria'),
           grupo: FiltrosActividades.categoria,
@@ -244,27 +374,7 @@ class _PantallaActividadesState extends State<PantallaActividades> {
           iconoDe: (_) => Icons.category_rounded,
           colorDe: (_) => AppColores.naranjaBoton,
         ),
-        if (_filtros.hayFiltros)
-          Align(
-            alignment: Alignment.centerRight,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: TextButton.icon(
-                key: const Key('limpiar_filtros'),
-                onPressed: _limpiarFiltros,
-                icon: const Icon(Icons.clear_all_rounded, size: 16),
-                label: Text(context.tr('limpiar_filtros')),
-                style: TextButton.styleFrom(
-                  foregroundColor: AppColores.naranjaBoton,
-                  padding: EdgeInsets.zero,
-                  minimumSize: const Size(0, 30),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
+    ];
   }
 
   Widget _filaFiltros({

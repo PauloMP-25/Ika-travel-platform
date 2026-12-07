@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/tema.dart';
+import '../config/traducciones_scope.dart';
 import '../services/auth_service.dart';
 import '../services/preferencias_service.dart';
 
@@ -21,9 +22,18 @@ class ModalPreferencias {
 }
 
 class _Opcion {
+  /// Lo que se GUARDA como preferencia del usuario. Se queda en español a
+  /// propósito: es el valor que ya está en las cuentas existentes y el que
+  /// espera el backend, así que traducirlo rompería la personalización de
+  /// quien cambie de idioma.
   final String etiqueta;
+
+  /// Clave de traducción de lo que se MUESTRA. Antes se enseñaba `etiqueta`
+  /// tal cual, y por eso el modal salía en español aunque la persona hubiera
+  /// elegido inglés al entrar con Google.
+  final String clave;
   final IconData icono;
-  const _Opcion(this.etiqueta, this.icono);
+  const _Opcion(this.etiqueta, this.clave, this.icono);
 }
 
 class _ContenidoPreferencias extends StatefulWidget {
@@ -35,33 +45,33 @@ class _ContenidoPreferencias extends StatefulWidget {
 
 class _ContenidoPreferenciasState extends State<_ContenidoPreferencias> {
   static const List<_Opcion> _intereses = [
-    _Opcion('Aventura y adrenalina', Icons.surfing_rounded),
-    _Opcion('Gastronomía y pisco', Icons.wine_bar_rounded),
-    _Opcion('Cultura e historia', Icons.account_balance_rounded),
-    _Opcion('Naturaleza y mar', Icons.waves_rounded),
-    _Opcion('Relax y bienestar', Icons.spa_rounded),
-    _Opcion('Fotografía', Icons.photo_camera_rounded),
-    _Opcion('Playas', Icons.beach_access_rounded),
-    _Opcion('Vida nocturna', Icons.nightlife_rounded),
+    _Opcion('Aventura y adrenalina', 'int_aventura', Icons.surfing_rounded),
+    _Opcion('Gastronomía y pisco', 'int_gastronomia', Icons.wine_bar_rounded),
+    _Opcion('Cultura e historia', 'int_cultura', Icons.account_balance_rounded),
+    _Opcion('Naturaleza y mar', 'int_naturaleza', Icons.waves_rounded),
+    _Opcion('Relax y bienestar', 'int_relax', Icons.spa_rounded),
+    _Opcion('Fotografía', 'int_fotografia', Icons.photo_camera_rounded),
+    _Opcion('Playas', 'int_playas', Icons.beach_access_rounded),
+    _Opcion('Vida nocturna', 'int_nocturna', Icons.nightlife_rounded),
   ];
 
   static const List<_Opcion> _estilos = [
-    _Opcion('Tranquilo', Icons.self_improvement_rounded),
-    _Opcion('Equilibrado', Icons.balance_rounded),
-    _Opcion('Aventurero', Icons.hiking_rounded),
+    _Opcion('Tranquilo', 'est_tranquilo', Icons.self_improvement_rounded),
+    _Opcion('Equilibrado', 'est_equilibrado', Icons.balance_rounded),
+    _Opcion('Aventurero', 'est_aventurero', Icons.hiking_rounded),
   ];
 
   static const List<_Opcion> _presupuestos = [
-    _Opcion('Económico', Icons.savings_rounded),
-    _Opcion('Medio', Icons.payments_rounded),
-    _Opcion('Premium', Icons.diamond_rounded),
+    _Opcion('Económico', 'pre_economico', Icons.savings_rounded),
+    _Opcion('Medio', 'pre_medio', Icons.payments_rounded),
+    _Opcion('Premium', 'pre_premium', Icons.diamond_rounded),
   ];
 
   static const List<_Opcion> _companias = [
-    _Opcion('Solo', Icons.person_rounded),
-    _Opcion('Pareja', Icons.favorite_rounded),
-    _Opcion('Familia', Icons.family_restroom_rounded),
-    _Opcion('Amigos', Icons.groups_rounded),
+    _Opcion('Solo', 'com_solo', Icons.person_rounded),
+    _Opcion('Pareja', 'com_pareja', Icons.favorite_rounded),
+    _Opcion('Familia', 'com_familia', Icons.family_restroom_rounded),
+    _Opcion('Amigos', 'com_amigos', Icons.groups_rounded),
   ];
 
   final Set<String> _interesesSel = {};
@@ -134,7 +144,7 @@ class _ContenidoPreferenciasState extends State<_ContenidoPreferencias> {
                     _encabezado(),
                     const SizedBox(height: 22),
                     _bloque(
-                      '¿Qué te gusta? (elige de 1 a 3)',
+                      context.tr('pref_que_te_gusta'),
                       Icons.favorite_border_rounded,
                       Wrap(
                         spacing: 8,
@@ -145,7 +155,7 @@ class _ContenidoPreferenciasState extends State<_ContenidoPreferencias> {
                       ),
                     ),
                     _bloque(
-                      'Tu ritmo de viaje',
+                      context.tr('pref_ritmo'),
                       Icons.speed_rounded,
                       Wrap(
                         spacing: 8,
@@ -157,7 +167,7 @@ class _ContenidoPreferenciasState extends State<_ContenidoPreferencias> {
                       ),
                     ),
                     _bloque(
-                      'Presupuesto',
+                      context.tr('pref_presupuesto'),
                       Icons.account_balance_wallet_rounded,
                       Wrap(
                         spacing: 8,
@@ -169,7 +179,7 @@ class _ContenidoPreferenciasState extends State<_ContenidoPreferencias> {
                       ),
                     ),
                     _bloque(
-                      '¿Con quién viajas?',
+                      context.tr('pref_con_quien'),
                       Icons.group_rounded,
                       Wrap(
                         spacing: 8,
@@ -214,12 +224,12 @@ class _ContenidoPreferenciasState extends State<_ContenidoPreferencias> {
                 color: Colors.white, size: 26),
           ),
           const SizedBox(width: 14),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Cuéntanos tus gustos',
+                  context.tr('pref_titulo'),
                   style: TextStyle(
                     color: Colors.white,
                     fontSize: 19,
@@ -228,8 +238,7 @@ class _ContenidoPreferenciasState extends State<_ContenidoPreferencias> {
                 ),
                 SizedBox(height: 4),
                 Text(
-                  'Personalizamos tus recomendaciones de Ica con inteligencia '
-                  'artificial según lo que más disfrutas.',
+                  context.tr('pref_sub'),
                   style: TextStyle(
                     color: Colors.white,
                     fontSize: 12.5,
@@ -281,7 +290,7 @@ class _ContenidoPreferenciasState extends State<_ContenidoPreferencias> {
       } else if (_interesesSel.length >= 3) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: const Text('Puedes elegir hasta 3 gustos.'),
+            content: Text(context.tr('pref_max3')),
             backgroundColor: AppColores.marronOscuro,
             behavior: SnackBarBehavior.floating,
             duration: const Duration(seconds: 2),
@@ -344,7 +353,7 @@ class _ContenidoPreferenciasState extends State<_ContenidoPreferencias> {
             // baja a la siguiente en vez de desbordarse.
             Flexible(
               child: Text(
-                o.etiqueta,
+                context.tr(o.clave),
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
@@ -399,8 +408,8 @@ class _ContenidoPreferenciasState extends State<_ContenidoPreferencias> {
                       child: CircularProgressIndicator(
                           strokeWidth: 2, color: Colors.white),
                     )
-                  : const Text(
-                      'Guardar preferencias',
+                  : Text(
+                      context.tr('pref_guardar'),
                       textAlign: TextAlign.center,
                       style: TextStyle(
                           fontSize: 14.5, fontWeight: FontWeight.bold),
@@ -414,8 +423,8 @@ class _ContenidoPreferenciasState extends State<_ContenidoPreferencias> {
               foregroundColor: AppColores.grisTexto,
               minimumSize: const Size(double.infinity, 40),
             ),
-            child: const Text(
-              'Omitir por ahora',
+            child: Text(
+              context.tr('pref_omitir'),
               textAlign: TextAlign.center,
             ),
           ),
