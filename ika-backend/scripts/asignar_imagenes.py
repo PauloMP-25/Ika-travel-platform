@@ -24,7 +24,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from src.core.database import SesionAsincronaLocal, motor
-from src.modules.catalog.models import Attraction, AttractionImage
+from src.modules.catalog.models import Attraction, AttractionImage, Category
 
 # Nombre exacto del atractivo en la base de datos -> sus fotos, en orden.
 # La primera es la portada.
@@ -88,6 +88,11 @@ FOTOS: dict[str, list[str]] = {
         "https://res.cloudinary.com/divad3mq2/image/upload/v1796647701/ika-travel/oasis-de-huacachina/06-detalle-buggy-2.jpg",
         "https://res.cloudinary.com/divad3mq2/image/upload/v1796647703/ika-travel/oasis-de-huacachina/07-detalle-buggy-3.jpg",
     ],
+    "Playa Hermosa de Marcona": [
+        "https://res.cloudinary.com/divad3mq2/image/upload/v1796648261/ika-travel/playa-hermosa-de-marcona/01-images.jpg",
+        "https://res.cloudinary.com/divad3mq2/image/upload/v1796648262/ika-travel/playa-hermosa-de-marcona/02-images-1.jpg",
+        "https://res.cloudinary.com/divad3mq2/image/upload/v1796648263/ika-travel/playa-hermosa-de-marcona/03-images-2.jpg",
+    ],
     "Reserva Nacional de Paracas": [
         "https://res.cloudinary.com/divad3mq2/image/upload/v1796647704/ika-travel/reserva-nacional-de-paracas/01-act-reserva1.jpg",
         "https://res.cloudinary.com/divad3mq2/image/upload/v1796647705/ika-travel/reserva-nacional-de-paracas/02-detalle-reserva-2.jpg",
@@ -95,10 +100,64 @@ FOTOS: dict[str, list[str]] = {
     ],
 }
 
-# "Playa Hermosa de Marcona" no aparece aqui a proposito: no hay ninguna foto
-# suya. Dejarla con las fotos de la Reserva seria mentir al turista, pero
-# borrarselas la dejaria en blanco, asi que se deja como esta y se avisa.
-SIN_FOTOS_PROPIAS = ["Playa Hermosa de Marcona"]
+SIN_FOTOS_PROPIAS: list[str] = []
+
+# Lugares que todavia no estan en el catalogo y se dan de alta aqui.
+#
+# AVISO sobre las coordenadas: son aproximadas, tomadas de la ubicacion
+# conocida de cada sitio en la ciudad de Ica. NO estan medidas sobre el
+# terreno. Conviene corregirlas desde el panel DIRCETUR (Editar ficha ->
+# Ubicacion en el mapa), que ya permite escribirlas, antes de confiar en el
+# boton "Ver en el mapa" del turista.
+NUEVOS: list[dict] = [
+    {
+        "name": "Museo Regional de Ica",
+        "description": (
+            "Museo regional con una de las colecciones mas completas de las "
+            "culturas Paracas, Nasca e Ica: fardos funerarios, textiles, "
+            "ceramica y craneos con trepanaciones. Es la mejor parada para "
+            "entender que se estuvo viendo despues de recorrer el desierto."
+        ),
+        "official_recommendation": (
+            "Visitalo al inicio del viaje: lo que se aprende aqui cambia como "
+            "se miran las lineas y los oasis despues."
+        ),
+        "district": "Ica",
+        "latitude": -14.0869,
+        "longitude": -75.7297,
+        "visit_duration_minutes": 90,
+        "categories": ["cultural"],
+        "images": [
+            "https://res.cloudinary.com/divad3mq2/image/upload/v1796647707/ika-travel/museo-regional-de-ica/01-museo-1.jpg",
+            "https://res.cloudinary.com/divad3mq2/image/upload/v1796647709/ika-travel/museo-regional-de-ica/02-museo-2.jpg",
+            "https://res.cloudinary.com/divad3mq2/image/upload/v1796647711/ika-travel/museo-regional-de-ica/03-museo-3.jpg",
+        ],
+    },
+    {
+        "name": "Santuario del Senor de Luren",
+        "description": (
+            "Santuario del patron de Ica y centro de la devocion mas arraigada "
+            "de la ciudad. El templo actual se reconstruyo tras los terremotos "
+            "que derribaron el anterior, y en octubre congrega las procesiones "
+            "mas concurridas de la region."
+        ),
+        "official_recommendation": (
+            "Si viajas en octubre, consulta las fechas de la procesion: la "
+            "ciudad cambia por completo esos dias."
+        ),
+        "district": "Ica",
+        "latitude": -14.0745,
+        "longitude": -75.7265,
+        "visit_duration_minutes": 45,
+        "categories": ["cultural"],
+        "images": [
+            "https://res.cloudinary.com/divad3mq2/image/upload/v1796647712/ika-travel/senor-de-luren/01-se%C3%B1or-l-1.jpg",
+            "https://res.cloudinary.com/divad3mq2/image/upload/v1796647713/ika-travel/senor-de-luren/02-se%C3%B1or-l-2.jpg",
+            "https://res.cloudinary.com/divad3mq2/image/upload/v1796647714/ika-travel/senor-de-luren/03-se%C3%B1or-l-3.jpg",
+        ],
+    },
+]
+
 
 
 async def principal(simular: bool) -> None:
@@ -132,12 +191,59 @@ async def principal(simular: bool) -> None:
                     atr.images.append(AttractionImage(url=url, display_order=n))
             cambiados += 1
 
+        # --- Altas de lugares que aun no estan en el catalogo ---
+        creados = ya_estaban = 0
+        for datos in NUEVOS:
+            fila = await db.execute(
+                select(Attraction)
+                .where(Attraction.name == datos["name"])
+                .options(selectinload(Attraction.images))
+            )
+            if fila.scalar_one_or_none() is not None:
+                ya_estaban += 1
+                continue
+
+            # Las categorias tienen que existir ya; no se inventan aqui, que
+            # crear una por un error de escritura ensuciaria los filtros de
+            # toda la app.
+            cats = []
+            for slug in datos["categories"]:
+                c = (
+                    await db.execute(select(Category).where(Category.slug == slug))
+                ).scalar_one_or_none()
+                if c is None:
+                    print(f"  AVISO  categoria '{slug}' no existe; se omite")
+                    continue
+                cats.append(c)
+
+            print(f"  {'(simulado) ' if simular else ''}ALTA  {datos['name']}")
+            if not simular:
+                atr = Attraction(
+                    name=datos["name"],
+                    description=datos["description"],
+                    official_recommendation=datos["official_recommendation"],
+                    district=datos["district"],
+                    latitude=datos["latitude"],
+                    longitude=datos["longitude"],
+                    visit_duration_minutes=datos["visit_duration_minutes"],
+                    categories=cats,
+                    images=[
+                        AttractionImage(url=u, display_order=n)
+                        for n, u in enumerate(datos["images"])
+                    ],
+                )
+                db.add(atr)
+            creados += 1
+
         if not simular:
             await db.commit()
 
         print()
         print(f"  actualizados: {cambiados}")
         print(f"  ya correctos: {iguales}")
+        print(f"  dados de alta: {creados}")
+        if ya_estaban:
+            print(f"  altas que ya existian: {ya_estaban}")
         if sin_encontrar:
             print(f"  no encontrados en la BD: {sin_encontrar}")
         for n in SIN_FOTOS_PROPIAS:
