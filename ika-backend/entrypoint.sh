@@ -46,5 +46,13 @@ alembic upgrade head
 echo "==> [Ika Travel] Ejecutando sincronización de datos semilla y usuario DIRCETUR..."
 python3 -m src.modules.catalog.seed || echo "Advertencia en seed: continuando..."
 
+# Asigna a cada ficha sus fotos reales (Cloudinary). Es idempotente: si ya
+# estan puestas no toca nada, asi que correrlo en cada arranque no cuesta.
+# Va DESPUES del seed a proposito: el seed crea las fichas que falten, y este
+# script corrige las fotos de las que existen, incluidas las que el seed deja
+# con imagenes de otro lugar.
+echo "==> [Ika Travel] Asignando fotos de los atractivos..."
+python3 -m scripts.asignar_imagenes || echo "Advertencia al asignar fotos: continuando..."
+
 echo "==> [Ika Travel] Iniciando servicio..."
 exec "$@"
