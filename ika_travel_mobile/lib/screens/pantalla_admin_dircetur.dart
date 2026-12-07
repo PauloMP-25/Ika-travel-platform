@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../config/colores_tema.dart';
 import '../config/tema.dart';
+import '../services/auth_service.dart';
 import '../services/dircetur_admin_service.dart';
+import 'pantalla_login.dart';
 
 class PantallaAdminDircetur extends StatefulWidget {
-  const PantallaAdminDircetur({super.key});
+  final bool esPantallaPrincipal;
+  const PantallaAdminDircetur({super.key, this.esPantallaPrincipal = false});
 
   @override
   State<PantallaAdminDircetur> createState() => _PantallaAdminDirceturState();
@@ -17,6 +20,7 @@ class _PantallaAdminDirceturState extends State<PantallaAdminDircetur>
   final _adminService = DirceturAdminService();
 
   bool _cargando = true;
+  Map<String, dynamic>? _analitica;
   List<dynamic> _atractivos = [];
   List<dynamic> _agencias = [];
   List<dynamic> _reportes = [];
@@ -24,33 +28,50 @@ class _PantallaAdminDirceturState extends State<PantallaAdminDircetur>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this); // 3 pestañas
+    _tabController = TabController(length: 4, vsync: this);
+    _tabController.addListener(() {
+      if (mounted) setState(() {});
+    });
     _cargarTodo();
   }
 
   Future<void> _cargarTodo() async {
     setState(() => _cargando = true);
     try {
+      final analitica = await _adminService.obtenerResumenAnalitica();
       final atr = await _adminService.listarAtractivos();
       final ags = await _adminService.listarAgencias();
       final reps = await _adminService.listarReportes();
 
+      if (!mounted) return;
       setState(() {
+        _analitica = analitica;
         _atractivos = atr;
         _agencias = ags;
         _reportes = reps;
       });
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Backend apagado o error de conexión. No se pueden cargar los datos.',
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Backend apagado o error de conexión. No se pueden cargar los datos.',
+            ),
+            backgroundColor: Colors.red,
           ),
-          backgroundColor: Colors.red,
-        ),
-      );
+        );
+      }
     }
-    setState(() => _cargando = false);
+    if (mounted) setState(() => _cargando = false);
+  }
+
+  Future<void> _cerrarSesion() async {
+    await AuthService().cerrarSesion();
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const PantallaLogin()),
+      (_) => false,
+    );
   }
 
   // ==========================================
@@ -460,35 +481,58 @@ class _PantallaAdminDirceturState extends State<PantallaAdminDircetur>
     return Scaffold(
       backgroundColor: TemaApp.fondo(context),
       appBar: AppBar(
+        automaticallyImplyLeading: !widget.esPantallaPrincipal,
         title: Text(
-          'Panel DIRCETUR',
+          'Panel DIRCETUR Ica',
           style: TextStyle(color: colorTexto, fontWeight: FontWeight.bold),
         ),
         backgroundColor: Colors.transparent,
         elevation: 0,
+        actions: [
+          IconButton(
+            tooltip: 'Actualizar datos',
+            icon: Icon(Icons.refresh, color: colorTexto),
+            onPressed: _cargarTodo,
+          ),
+          IconButton(
+            tooltip: 'Cerrar sesión',
+            icon: const Icon(Icons.logout, color: Colors.redAccent),
+            onPressed: _cerrarSesion,
+          ),
+        ],
         bottom: TabBar(
           controller: _tabController,
           indicatorColor: AppColores.naranjaBoton,
           labelColor: AppColores.naranjaBoton,
           unselectedLabelColor: colorTexto,
+          isScrollable: false,
           tabs: const [
-            Tab(text: 'Atractivos', icon: Icon(Icons.place)),
+            Tab(text: 'Métricas', icon: Icon(Icons.analytics)),
             Tab(text: 'Agencias', icon: Icon(Icons.business)),
+            Tab(text: 'Atractivos', icon: Icon(Icons.place)),
             Tab(text: 'Reportes', icon: Icon(Icons.report_problem)),
           ],
         ),
       ),
-      floatingActionButton: _tabController.index == 0
-          ? FloatingActionButton(
-              backgroundColor: AppColores.naranjaBoton,
-              onPressed: () => _guardarAtractivo(),
-              child: const Icon(Icons.add, color: Colors.white),
-            )
-          : _tabController.index == 1
-          ? FloatingActionButton(
+      floatingActionButton: _tabController.index == 1
+          ? FloatingActionButton.extended(
               backgroundColor: AppColores.naranjaBoton,
               onPressed: () => _guardarAgencia(),
-              child: const Icon(Icons.add, color: Colors.white),
+              icon: const Icon(Icons.add, color: Colors.white),
+              label: const Text(
+                'Nueva Agencia',
+                style: TextStyle(color: Colors.white),
+              ),
+            )
+          : _tabController.index == 2
+          ? FloatingActionButton.extended(
+              backgroundColor: AppColores.naranjaBoton,
+              onPressed: () => _guardarAtractivo(),
+              icon: const Icon(Icons.add, color: Colors.white),
+              label: const Text(
+                'Nuevo Atractivo',
+                style: TextStyle(color: Colors.white),
+              ),
             )
           : null,
       body: SafeArea(
@@ -502,12 +546,230 @@ class _PantallaAdminDirceturState extends State<PantallaAdminDircetur>
             : TabBarView(
                 controller: _tabController,
                 children: [
-                  _buildTabAtractivos(colorTexto),
+                  _buildTabMetricas(colorTexto),
                   _buildTabAgencias(colorTexto),
+                  _buildTabAtractivos(colorTexto),
                   _buildTabReportes(colorTexto),
                 ],
               ),
+      ),
+    );
+  }
+
+  // --- PESTAÑA 0: MÉTRICAS DIRCETUR ---
+  Widget _buildTabMetricas(Color colorTexto) {
+    final kpis = _analitica?['kpis'] as Map<String, dynamic>?;
+    final languages =
+        (_analitica?['languages']?['preferred_language_users'] as List?) ?? [];
+    final preferences =
+        (_analitica?['preferences']?['registered_preferences'] as List?) ?? [];
+    final topAttractions =
+        (_analitica?['top_attractions']?['items'] as List?) ?? [];
+
+    return RefreshIndicator(
+      onRefresh: _cargarTodo,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text(
+            'Indicadores Generales (DIRCETUR)',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: colorTexto,
             ),
+          ),
+          const SizedBox(height: 12),
+          GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            crossAxisSpacing: 10,
+            mainAxisSpacing: 10,
+            childAspectRatio: 1.5,
+            children: [
+              _kpiCard(
+                'Usuarios activos',
+                '${kpis?['active_users'] ?? 0}',
+                Icons.people,
+                Colors.blue,
+                colorTexto,
+              ),
+              _kpiCard(
+                'Agencias formales',
+                '${_agencias.length}',
+                Icons.verified,
+                Colors.green,
+                colorTexto,
+              ),
+              _kpiCard(
+                'Reportes recibidos',
+                '${kpis?['total_incidents'] ?? _reportes.length}',
+                Icons.report_problem,
+                Colors.orange,
+                colorTexto,
+              ),
+              _kpiCard(
+                'Resolución',
+                '${(kpis?['resolution_rate'] ?? 0).toString()}%',
+                Icons.check_circle,
+                Colors.teal,
+                colorTexto,
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          if (languages.isNotEmpty) ...[
+            Text(
+              'Idiomas de turistas',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: colorTexto,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Card(
+              color: TemaApp.tarjeta(context),
+              child: Column(
+                children: languages.map((item) {
+                  return ListTile(
+                    dense: true,
+                    leading: const Icon(Icons.language, color: Colors.indigo),
+                    title: Text(
+                      item['label']?.toString().toUpperCase() ?? '',
+                      style: TextStyle(color: colorTexto),
+                    ),
+                    trailing: Text(
+                      '${item['count']} (${item['percentage']}%)',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: colorTexto,
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
+          if (preferences.isNotEmpty) ...[
+            Text(
+              'Preferencias turísticas (PERTUR Ica)',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: colorTexto,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Card(
+              color: TemaApp.tarjeta(context),
+              child: Column(
+                children: preferences.map((item) {
+                  return ListTile(
+                    dense: true,
+                    leading: const Icon(
+                      Icons.explore,
+                      color: AppColores.naranjaBoton,
+                    ),
+                    title: Text(
+                      item['label']?.toString() ?? '',
+                      style: TextStyle(color: colorTexto),
+                    ),
+                    trailing: Text(
+                      '${item['count']} (${item['percentage']}%)',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: colorTexto,
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
+          if (topAttractions.isNotEmpty) ...[
+            Text(
+              'Atractivos más consultados',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: colorTexto,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Card(
+              color: TemaApp.tarjeta(context),
+              child: Column(
+                children: topAttractions.take(5).map((item) {
+                  return ListTile(
+                    dense: true,
+                    leading: const Icon(Icons.place, color: Colors.green),
+                    title: Text(
+                      item['name']?.toString() ?? '',
+                      style: TextStyle(color: colorTexto),
+                    ),
+                    subtitle: Text(item['district']?.toString() ?? ''),
+                    trailing: Text(
+                      '${item['views'] ?? 0} vistas',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: colorTexto,
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _kpiCard(
+    String titulo,
+    String valor,
+    IconData icono,
+    Color color,
+    Color colorTexto,
+  ) {
+    return Card(
+      color: TemaApp.tarjeta(context),
+      elevation: 2,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Icon(icono, color: color, size: 26),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  valor,
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                    color: colorTexto,
+                  ),
+                ),
+                Text(
+                  titulo,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: colorTexto.withValues(alpha: 0.7),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 

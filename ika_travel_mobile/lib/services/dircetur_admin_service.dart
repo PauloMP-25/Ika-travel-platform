@@ -147,6 +147,36 @@ class DirceturAdminService {
     return resp.statusCode == 204;
   }
 
+  // --- ANALÍTICA DIRCETUR (RF-06 / CUN07) ---
+
+  Future<Map<String, dynamic>?> obtenerResumenAnalitica() async {
+    final token = AuthService().usuarioActual?.token;
+    if (token == null || token.isEmpty || token.startsWith('jwt_offline')) {
+      return null;
+    }
+    try {
+      final resp = await http
+          .get(
+            Uri.parse(ApiConfig.adminAnalyticsSummary),
+            headers: {
+              ...ApiConfig.defaultHeaders,
+              'Authorization': 'Bearer $token',
+            },
+          )
+          .timeout(const Duration(seconds: 10));
+      if (resp.statusCode == 200) {
+        return jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
+      }
+      debugPrint(
+        '[DirceturAdmin] Analítica respondió ${resp.statusCode}.',
+      );
+      return null;
+    } catch (e) {
+      debugPrint('[DirceturAdmin] Error cargando analítica: $e');
+      return null;
+    }
+  }
+
   // --- REPORTES DE INCIDENCIA (DIRCETUR) ---
 
   /// Reportes de informalidad e incidencias enviados por los turistas.

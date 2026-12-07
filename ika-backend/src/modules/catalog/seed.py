@@ -192,52 +192,50 @@ FOTOS_ATRACTIVOS: dict[str, list[str]] = {
 }
 
 AGENCIAS = [
-    ("Oro Travel Peru S.A.C.", "20600883446", True, "DIR-ICA-0104", "+51 956 789 123", "contacto@orotravelperu.com", "Av. Los Maestros 214, Urb. San José, Ica", "Lunes a Sábado: 08:00 - 18:30"),
-    ("Paracas Sight & Tours S.A.C.", "20494562716", True, "DIR-ICA-0188", "+51 956 112 233", "reservas@paracassighttours.com", "Av. San Martín s/n, Muelle El Chaco, Paracas", "Lunes a Domingo: 06:30 - 17:00"),
-    ("Ica Trip Agency S.A.C.", "20600495519", True, "DIR-ICA-0215", "+51 956 445 566", "informes@icatrip.pe", "Calle Bolívar 142, Cercado de Ica", "Lunes a Domingo: 08:00 - 18:00"),
-    ("Inversiones Turísticas Ica S.A.C.", "20601775540", True, "DIR-ICA-0290", "+51 956 778 899", "tours@invturisticaica.pe", "Av. Municipalidad 230, Cercado de Ica", "Lunes a Domingo: 07:30 - 18:00"),
-    ("Turismo Ica Peru E.I.R.L.", "20604989958", True, "DIR-ICA-0312", "+51 956 990 011", "operaciones@turismoicaperu.com", "Av. Cutervo 118, Cercado de Ica", "Lunes a Domingo: 08:00 - 18:00"),
+    ("Huacachina Tours S.A.C.", "20279428570", True, "DIR-ICA-0104", "+51 942 401 695", "reservas@huacachinatours.com", "Av. La Angostura 355, Res. La Angostura, Ica", "Lunes a Domingo: 08:00 - 18:30"),
+    ("Paracas Explorer S.A.C.", "20494796202", True, "DIR-ICA-0188", "+51 926 899 756", "reservas@paracasexplorer.com", "AA.HH. Alan García Pérez Mz. D Lt. 09, El Chaco, Paracas", "Lunes a Domingo: 06:30 - 17:30"),
+    ("Paracas Overland S.A.C.", "20452616549", True, "DIR-ICA-0215", "+51 940 222 256", "info@paracasoverland.com.pe", "AA.HH. Alberto Tataje Muñoz Mz. B Lt. 7, El Chaco, Paracas", "Lunes a Domingo: 07:00 - 18:00"),
+    ("Candelabro Travel S.A.C.", "20452606233", True, "DIR-ICA-0290", "+51 956 633 363", "informes@candelabrotravel.pe", "Cercado de Ica, Ica", "Lunes a Domingo: 08:00 - 18:00"),
+    ("Ballestas Expeditions Travel Agency S.R.L.", "20494587115", True, "DIR-ICA-0312", "+51 956 792 436", "reservas@ballestasexpeditions.pe", "El Chaco, Paracas, Pisco, Ica", "Lunes a Domingo: 07:00 - 17:00"),
     ("Ica Aventura Tours Express E.I.R.L.", "20609998811", False, None, "+51 956 001 122", "informes@icaaventuraexpress.pe", "Av. Arenales 350, Ica", "Lunes a Domingo: 09:00 - 16:00"),
 ]
 
 # agencia_ruc, atractivo_nombre, nombre_tour, descripción, precio, horas
 TOURS = [
-    # Oro Travel Peru S.A.C.
-    ("20600883446", "Oasis de Huacachina", "Tubulares y Sandboarding en Huacachina",
+    # Huacachina Tours S.A.C.
+    ("20279428570", "Oasis de Huacachina", "Tubulares y Sandboarding en Huacachina",
      "Paseo de adrenalina en buggy por las dunas del oasis con práctica guiada de sandboarding y atardecer fotográfico.", "60.00", 3),
-    ("20600883446", "Cañón de los Perdidos", "Expedición Cañón de los Perdidos 4x4",
+    ("20279428570", "Cañón de los Perdidos", "Expedición Cañón de los Perdidos 4x4",
      "Excursión 4x4 por el desierto de Ocucaje con guía turístico certificado, hidratación y equipo de primeros auxilios.", "180.00", 8),
-    ("20600495519", "Palmera de las 7 Cabezas (Cachiche)", "Tour Místico Palmera de 7 Cabezas y Cachiche",
-     "Recorrido cultural y místico por la Palmera de las 7 Cabezas, brujas de Cachiche y el centro tradicional.", "45.00", 4),
-
-    # Paracas Sight & Tours S.A.C.
-    ("20494562716", "Islas Ballestas", "Navegación en Deslizador a Islas Ballestas",
-     "Tour marítimo oficial en deslizador con chaleco salvavidas. Avistamiento del Candelabro, lobos marinos y pingüinos.", "50.00", 2),
-    ("20494562716", "Reserva Nacional de Paracas", "Circuito Terrestre Reserva Nacional de Paracas",
-     "Visita panorámica a los miradores de la Catedral, Playa Roja, istmo y tiempo de relajo en Playa La Mina.", "45.00", 4),
-
-    # Oro Travel Peru S.A.C.
-    ("20600883446", "Oasis de Huacachina", "Safari en Dunas & Sandboarding Profesional",
+    ("20279428570", "Oasis de Huacachina", "Safari en Dunas & Sandboarding Profesional",
      "Circuito de alta velocidad en areneros homologados por DIRCETUR y tablas profesionales enceradas para dunas.", "55.00", 2),
-    ("20600883446", "Cañón de los Perdidos", "Trekking Geológico Cañón de los Perdidos",
+    ("20279428570", "Cañón de los Perdidos", "Trekking Geológico Cañón de los Perdidos",
      "Caminata por la garganta del cañón, avistamiento de fauna desértica y fósiles de ballenas prehistóricas.", "170.00", 8),
 
-    # Ica Trip Agency S.A.C.
-    ("20600495519", "Viña Tacama", "Ruta del Pisco y Vinos: Tacama Tradicional",
-     "Visita a los viñedos y bodegas de Tacama, explicación del proceso de destilación y cata de piscos y vinos.", "75.00", 4),
-    ("20600495519", "Plaza de Armas de Ica", "City Tour Histórico y Religioso de Ica",
-     "Paseo peatonal por el casco histórico de Ica, Santuario del Señor de Luren y museo regional Adolfo Bermúdez.", "35.00", 3),
+    # Paracas Explorer S.A.C.
+    ("20494796202", "Islas Ballestas", "Navegación en Deslizador a Islas Ballestas",
+     "Tour marítimo oficial en deslizador con chaleco salvavidas. Avistamiento del Candelabro, lobos marinos y pingüinos.", "50.00", 2),
+    ("20494796202", "Reserva Nacional de Paracas", "Circuito Terrestre Reserva Nacional de Paracas",
+     "Visita panorámica a los miradores de la Catedral, Playa Roja, istmo y tiempo de relajo en Playa La Mina.", "45.00", 4),
 
-    # Inversiones Turísticas Ica S.A.C.
-    ("20601775540", "Playa La Mina", "Excursión Playera Paracas: El Chaco y La Mina",
+    # Paracas Overland S.A.C.
+    ("20452616549", "Playa La Mina", "Excursión Playera Paracas: El Chaco y La Mina",
      "Transporte privado con aire acondicionado, paseo por el balneario de El Chaco y tarde de sol en Playa La Mina.", "65.00", 5),
-    ("20601775540", "Playa Roja", "Ruta Fotográfica Paisajística Playa Roja",
+    ("20452616549", "Playa Roja", "Ruta Fotográfica Paisajística Playa Roja",
      "Excursión especializada para fotografía en el mirador de arena volcánica roja y acantilados de Paracas.", "55.00", 3),
 
-    # Turismo Ica Peru E.I.R.L.
-    ("20604989958", "Bodega Tres Generaciones (Subtanjalla)", "Cata Pisquera Tradicional en Subtanjalla",
+    # Candelabro Travel S.A.C.
+    ("20452606233", "Palmera de las 7 Cabezas (Cachiche)", "Tour Místico Palmera de 7 Cabezas y Cachiche",
+     "Recorrido cultural y místico por la Palmera de las 7 Cabezas, brujas de Cachiche y el centro tradicional.", "45.00", 4),
+    ("20452606233", "Viña Tacama", "Ruta del Pisco y Vinos: Tacama Tradicional",
+     "Visita a los viñedos y bodegas de Tacama, explicación del proceso de destilación y cata de piscos y vinos.", "75.00", 4),
+    ("20452606233", "Plaza de Armas de Ica", "City Tour Histórico y Religioso de Ica",
+     "Paseo peatonal por el casco histórico de Ica, Santuario del Señor de Luren y museo regional Adolfo Bermúdez.", "35.00", 3),
+
+    # Ballestas Expeditions Travel Agency S.R.L.
+    ("20494587115", "Bodega Tres Generaciones (Subtanjalla)", "Cata Pisquera Tradicional en Subtanjalla",
      "Visita a las bodegas Tres Generaciones y Sotelo en Subtanjalla, cata de pisco acholado con tejas artesanales.", "60.00", 3),
-    ("20604989958", "Playa Hermosa de Marcona", "Expedición Marcona: Playa Hermosa y San Fernando",
+    ("20494587115", "Playa Hermosa de Marcona", "Expedición Marcona: Playa Hermosa y San Fernando",
      "Aventura en camioneta hacia las bahías vírgenes de Marcona y avistamiento de fauna marina y cóndores.", "135.00", 7),
 
     # Operador no validado (para demostrar filtro RN-01 en pruebas de fiscalización)

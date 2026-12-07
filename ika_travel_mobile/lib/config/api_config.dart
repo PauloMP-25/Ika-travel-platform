@@ -45,6 +45,9 @@ class ApiConfig {
   static String get adminEmergencyReports =>
       '$baseUrl/api/v1/emergency/admin/reports';
 
+  static String get adminAnalyticsSummary =>
+      '$baseUrl/api/v1/admin/analytics/summary';
+
   static String adminEmergencyReportDetail(String id) =>
       '$baseUrl/api/v1/emergency/admin/reports/$id';
 
