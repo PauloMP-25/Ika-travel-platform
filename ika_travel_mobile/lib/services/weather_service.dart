@@ -7,8 +7,11 @@ import 'package:http/http.dart' as http;
 
 import '../config/api_config.dart';
 import 'gemini_service.dart';
+import 'persistencia_service.dart';
 
 class WeatherService {
+  static const String _claveCacheRecDia = 'cache_recomendacion_del_dia_v1';
+  static const int _ttlCacheSegundos = 3600; // 1 hora
   final GeminiService _geminiService = GeminiService();
 
   // 1. Obtener el clima actual (con timestamp para validar RN-03)
@@ -128,8 +131,79 @@ class WeatherService {
     return {'destino': destino ?? 'Ica', 'horas': horas, 'dias': dias};
   }
 
+  bool _huboCambioClimaticoBrusco(
+    Map<String, dynamic>? climaBase,
+    Map<String, dynamic>? climaActual,
+  ) {
+    if (climaBase == null || climaActual == null) return false;
+    final tBase = (climaBase['temperatura_actual'] as num?)?.toDouble();
+    final tAct = (climaActual['temperatura_actual'] as num?)?.toDouble();
+    if (tBase != null && tAct != null) {
+      if ((tAct - tBase).abs() >= 5.0 || (tBase <= 26.0 && tAct > 30.0)) {
+        return true;
+      }
+    }
+    final hBase = (climaBase['humedad'] as num?)?.toDouble();
+    final hAct = (climaActual['humedad'] as num?)?.toDouble();
+    if (hBase != null && hAct != null && (hAct - hBase).abs() >= 20.0) {
+      return true;
+    }
+    final vBase = (climaBase['velocidad_viento'] as num?)?.toDouble();
+    final vAct = (climaActual['velocidad_viento'] as num?)?.toDouble();
+    if (vBase != null && vAct != null && (vAct - vBase).abs() >= 15.0) {
+      return true;
+    }
+    final oBase = (climaBase['altura_ola_metros'] as num?)?.toDouble();
+    final oAct = (climaActual['altura_ola_metros'] as num?)?.toDouble();
+    if (oAct != null) {
+      if (oBase != null && (oAct - oBase) >= 0.5) return true;
+      if ((oBase == null || oBase < 1.8) && oAct >= 1.8) return true;
+    }
+    return false;
+  }
+
   // 3. Obtener recomendación de la IA para la recomendación del día (Gemini)
-  Future<Map<String, dynamic>?> obtenerRecomendacionDelDia() async {
+  //    Guarda caché local por 1 hora para ahorrar tokens y mantener la misma
+  //    narrativa, salvo que pase 1 hora o ocurra un cambio climático brusco.
+  Future<Map<String, dynamic>?> obtenerRecomendacionDelDia({
+    bool forzarActualizacion = false,
+  }) async {
+    Map<String, dynamic>? climaActualCheck;
+    if (!forzarActualizacion) {
+      try {
+        final cache = await PersistenciaService().leerJson(_claveCacheRecDia);
+        if (cache != null) {
+          final guardadoEn = DateTime.tryParse(
+            cache['cached_at']?.toString() ?? '',
+          );
+          final recGuardada = cache['recomendacion'] as Map<String, dynamic>?;
+          final climaBase = cache['clima_base'] as Map<String, dynamic>?;
+
+          if (guardadoEn != null &&
+              recGuardada != null &&
+              DateTime.now().difference(guardadoEn).inSeconds <
+                  _ttlCacheSegundos) {
+            climaActualCheck = await obtenerClimaActual(
+              destino: recGuardada['atractivo_nombre']?.toString(),
+              attractionId: recGuardada['atractivo_id']?.toString(),
+            );
+            if (!_huboCambioClimaticoBrusco(climaBase, climaActualCheck)) {
+              debugPrint(
+                '♻️ Usando recomendación del día en caché (<1h, sin cambio climático brusco).',
+              );
+              return recGuardada;
+            }
+            debugPrint(
+              '⚡ Cambio climático brusco detectado: renovando recomendación del día.',
+            );
+          }
+        }
+      } catch (e) {
+        debugPrint('Aviso leyendo caché recomendación del día: $e');
+      }
+    }
+
+    Map<String, dynamic>? resultado;
     try {
       final user = AuthService().usuarioActual;
       final prefs = PreferenciasService();
@@ -165,7 +239,7 @@ class WeatherService {
       if (response.statusCode == 200) {
         final body = utf8.decode(response.bodyBytes);
         if (body.isNotEmpty && body != 'null') {
-          return json.decode(body);
+          resultado = json.decode(body) as Map<String, dynamic>;
         }
       }
     } catch (e) {
@@ -174,16 +248,36 @@ class WeatherService {
       );
     }
 
-    // Respaldo dinámico: usar clima real de Huacachina en lugar de hardcode
-    Map<String, dynamic>? climaReal;
+    if (resultado == null) {
+      final climaReal =
+          climaActualCheck ??
+          await obtenerClimaActual(destino: 'Laguna de Huacachina');
+      resultado = await _geminiService.generarRecomendacionDelDia(
+        clima: climaReal,
+        nombreAtractivo: 'Oasis de Huacachina',
+      );
+      climaActualCheck = climaReal;
+    }
+
+    // Guardar en caché persistente por 1 hora con el clima base
     try {
-      climaReal = await obtenerClimaActual(destino: 'Laguna de Huacachina');
+      final climaParaGuardar =
+          climaActualCheck ??
+          await obtenerClimaActual(
+            destino: resultado['atractivo_nombre']?.toString(),
+            attractionId: resultado['atractivo_id']?.toString(),
+          );
+      await PersistenciaService().guardarJson(
+        _claveCacheRecDia,
+        {
+          'cached_at': DateTime.now().toIso8601String(),
+          'clima_base': climaParaGuardar,
+          'recomendacion': resultado,
+        },
+      );
     } catch (_) {}
 
-    return _geminiService.generarRecomendacionDelDia(
-      clima: climaReal,
-      nombreAtractivo: 'Oasis de Huacachina',
-    );
+    return resultado;
   }
 
   // 4. Obtener recomendaciones filtradas para todos los atractivos
