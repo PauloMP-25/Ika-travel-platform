@@ -45,6 +45,7 @@ from src.modules.weather.models import (
     WeatherSnapshot,
 )
 from src.modules.weather.schemas import (
+    BloquePlanDia,
     ClimaActual,
     ClimaActualResponse,
     PronosticoResponse,
@@ -308,9 +309,22 @@ async def _ultimo_snapshot_vigente(
     return resultado.scalar_one_or_none()
 
 
+def _normalizar_descripcion_clima(descripcion: str) -> str:
+    """Ajusta términos poco naturales del proveedor meteorológico (p. ej. 'Muy nuboso' -> 'Muy nubloso')."""
+    if not descripcion:
+        return descripcion
+    import re
+    return re.sub(r"(?i)muy\s+nuboso", "Muy nubloso", descripcion)
+
+
 def _a_respuesta(snapshot: WeatherSnapshot, *, en_cache: bool) -> ClimaActualResponse:
     respuesta = ClimaActualResponse.model_validate(snapshot)
-    return respuesta.model_copy(update={"is_cached": en_cache})
+    return respuesta.model_copy(
+        update={
+            "is_cached": en_cache,
+            "descripcion_clima": _normalizar_descripcion_clima(respuesta.descripcion_clima),
+        }
+    )
 
 
 async def _guardar_en_redis(ubicacion: Ubicacion, respuesta: ClimaActualResponse) -> None:
@@ -332,7 +346,12 @@ async def get_fresh_snapshot(
         en_redis = await cache_obtener_json(_clave_cache("current", ubicacion))
         if en_redis is not None:
             try:
-                return ClimaActualResponse(**{**en_redis, "is_cached": True})
+                resp_cache = ClimaActualResponse(**{**en_redis, "is_cached": True})
+                return resp_cache.model_copy(
+                    update={
+                        "descripcion_clima": _normalizar_descripcion_clima(resp_cache.descripcion_clima)
+                    }
+                )
             except ValueError:
                 logger.warning("Entrada de caché inválida para %s; se ignora.", ubicacion.clave)
 
@@ -576,7 +595,150 @@ def _clave_cache_rec_dia(
     prefs_norm = ",".join(sorted(p.strip().lower() for p in (preferencias_usuario or []) if p))
     raw = f"{idioma}|{prefs_norm}|{(estilo or '').lower()}|{(presupuesto or '').lower()}|{(compania or '').lower()}"
     digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
-    return f"weather:rec_dia:{digest}"
+    return f"weather:rec_dia_v2:{digest}"
+
+
+def _objetos_para_bloque(codigo_perfil: str, franja: str, clima: ClimaActualResponse, idioma: str) -> list[str]:
+    en = (idioma or "es").strip().lower().startswith("en")
+    if en:
+        if franja == "manana":
+            base = ["SPF 50+ sunscreen", "Sunglasses", "1L water bottle"]
+        elif franja == "tarde":
+            base = ["Sun hat or cap", "Sunglasses", "Fresh breathable clothes"]
+        else:
+            base = ["Light jacket", "Charged phone", "Comfortable walking shoes"]
+        if codigo_perfil == "aventura_desierto":
+            base.append("Closed shoes for sand")
+        elif codigo_perfil == "naturaleza_marina" or clima.velocidad_viento >= 25:
+            base.append("Windbreaker")
+        elif codigo_perfil == "enoturismo_gastronomia":
+            base.append("ID & camera")
+        return base[:4]
+
+    if franja == "manana":
+        base = ["Bloqueador SPF 50+", "Lentes de sol", "Botella de agua (1 L)"]
+    elif franja == "tarde":
+        base = ["Gorra o sombrero", "Lentes de sol", "Ropa ligera y fresca"]
+    else:
+        base = ["Abrigo o casaca ligera", "Calzado cómodo", "Celular cargado"]
+
+    if codigo_perfil == "aventura_desierto":
+        base.append("Zapatillas cerradas para arena")
+    elif codigo_perfil == "naturaleza_marina" or clima.velocidad_viento >= 25:
+        base.append("Cortavientos")
+    elif codigo_perfil == "enoturismo_gastronomia":
+        base.append("DNI y cámara")
+    return base[:4]
+
+
+def _construir_plan_del_dia(
+    ranking: list[RecomendacionResponse],
+    atractivos_por_id: dict[UUID, Attraction],
+    clima: ClimaActualResponse,
+    idioma: str,
+) -> list[BloquePlanDia]:
+    """Arma un itinerario real de 3 paradas distintas (Mañana, Tarde y Noche)
+    cruzando el ranking PERTUR + clima actual."""
+    en = (idioma or "es").strip().lower().startswith("en")
+    franjas_cfg = [
+        (
+            "manana",
+            "Morning" if en else "Mañana",
+            "08:30 - 12:00",
+            {"naturaleza_marina", "arqueologia_misterio", "aventura_desierto"},
+        ),
+        (
+            "tarde",
+            "Afternoon" if en else "Tarde",
+            "14:00 - 17:30",
+            {"aventura_desierto", "enoturismo_gastronomia", "cultura_mistica"},
+        ),
+        (
+            "noche",
+            "Evening" if en else "Noche",
+            "18:30 - 21:00",
+            {"cultura_mistica", "enoturismo_gastronomia", "aventura_desierto"},
+        ),
+    ]
+
+    usados: set[UUID] = set()
+    bloques: list[BloquePlanDia] = []
+
+    for franja, titulo_franja, horario, perfiles_pref in franjas_cfg:
+        elegido_rec: RecomendacionResponse | None = None
+        elegido_atr: Attraction | None = None
+        elegido_perfil = None
+
+        # 1. Preferir un atractivo no usado cuyo perfil PERTUR calce con la franja
+        for rec in ranking:
+            if rec.atractivo_id in usados:
+                continue
+            atr = atractivos_por_id.get(rec.atractivo_id)
+            if atr is None:
+                continue
+            perfil = rules.seleccionar_perfil([c.slug for c in atr.categories], atr.name)
+            if perfil.codigo_categoria in perfiles_pref:
+                elegido_rec, elegido_atr, elegido_perfil = rec, atr, perfil
+                break
+
+        # 2. Si no hubo match de perfil, tomar el mejor disponible del ranking
+        if elegido_rec is None:
+            for rec in ranking:
+                if rec.atractivo_id in usados:
+                    continue
+                atr = atractivos_por_id.get(rec.atractivo_id)
+                if atr is None:
+                    continue
+                elegido_rec = rec
+                elegido_atr = atr
+                elegido_perfil = rules.seleccionar_perfil([c.slug for c in atr.categories], atr.name)
+                break
+
+        if elegido_rec is None or elegido_atr is None or elegido_perfil is None:
+            break
+
+        usados.add(elegido_rec.atractivo_id)
+        if en:
+            motivo = (
+                f"Ideal {titulo_franja.lower()} stop ({elegido_perfil.nombre}) with "
+                f"{clima.temperatura_actual:.0f} °C and {clima.velocidad_viento:.0f} km/h wind."
+            )
+        else:
+            if franja == "manana":
+                motivo = (
+                    f"Aprovecha la menor radiación solar y el viento moderado ({clima.velocidad_viento:.0f} km/h) "
+                    f"para disfrutar {elegido_atr.name} en el perfil {elegido_perfil.nombre}."
+                )
+            elif franja == "tarde":
+                motivo = (
+                    f"Excelente opción para la tarde ({clima.temperatura_actual:.0f} °C) dentro de "
+                    f"{elegido_perfil.nombre}, evitando el pico más duro del mediodía."
+                )
+            else:
+                motivo = (
+                    f"Cierre ideal al caer la tarde en {elegido_atr.name}, con ambiente fresco "
+                    f"y menor radiación UV para recorrer con tranquilidad."
+                )
+
+        bloques.append(
+            BloquePlanDia(
+                franja=franja,
+                titulo_franja=titulo_franja,
+                horario_sugerido=horario,
+                atractivo_id=elegido_atr.id,
+                atractivo_nombre=elegido_atr.name,
+                categoria=elegido_perfil.nombre,
+                latitud=float(elegido_atr.latitude),
+                longitud=float(elegido_atr.longitude),
+                score=round(elegido_rec.score, 2),
+                motivo=motivo,
+                objetos_recomendados=_objetos_para_bloque(
+                    elegido_perfil.codigo_categoria, franja, clima, idioma
+                ),
+            )
+        )
+
+    return bloques
 
 
 def _hubo_cambio_climatico_brusco(
@@ -624,7 +786,9 @@ async def recomendacion_del_dia(
     if not ranking:
         return None
     mejor = ranking[0]
-    atractivo = next(a for a in await _atractivos_activos(db) if a.id == mejor.atractivo_id)
+    atractivos_activos = await _atractivos_activos(db)
+    atractivos_por_id = {a.id: a for a in atractivos_activos}
+    atractivo = atractivos_por_id[mejor.atractivo_id]
     clima = await get_fresh_snapshot(db, ubicacion_de_atractivo(atractivo))
 
     # --- Caché inteligente de 1 hora (ahorro de tokens y narrativa estable) ---
@@ -675,7 +839,7 @@ async def recomendacion_del_dia(
 
     horas_pronostico = []
     try:
-        pronostico = await obtener_pronostico(db, ubicacion_de_atractivo(atractivo))
+        pronostico = await obtener_pronostico(db, atractivo_id=atractivo.id)
         horas_pronostico = pronostico.horas
     except Exception:
         pass
@@ -692,6 +856,14 @@ async def recomendacion_del_dia(
         atractivos_alternativos=top_alternativos,
         horas_pronostico=horas_pronostico,
     )
+
+    plan_del_dia = _construir_plan_del_dia(
+        ranking=ranking,
+        atractivos_por_id=atractivos_por_id,
+        clima=clima,
+        idioma=idioma,
+    )
+    respuesta = respuesta.model_copy(update={"plan_del_dia": plan_del_dia})
 
     registrar_log_recomendacion(
         atractivo=atractivo.name,

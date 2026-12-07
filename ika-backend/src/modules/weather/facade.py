@@ -23,7 +23,10 @@ from src.modules.weather import rules, scoring
 from src.modules.weather.safety import evaluar_seguridad_temporal
 from src.modules.weather.schemas import ClimaActualResponse, RecomendacionResponse
 from src.modules.weather.strategies import RecommendationStrategyFactory
-from src.modules.ai_engine.recommender import redactar_con_gemini
+from src.modules.ai_engine.recommender import (
+    construir_fallback_enriquecido,
+    redactar_con_gemini,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -181,7 +184,25 @@ class WeatherRecommendationFacade:
             seguridad_horaria=seguridad_horaria_ctx,
         )
 
-        texto_recomendacion = texto or resultado_evaluado.texto
+        if texto:
+            texto_recomendacion = texto
+            consejos_finales = consejos_gemini or resultado_evaluado.consejos
+        else:
+            # Si Gemini no estuvo disponible, usar narrativa estructurada enriquecida
+            # (evita devolver texto seco sin consejos en producción).
+            fb = construir_fallback_enriquecido(
+                nombre_atractivo=atractivo.name,
+                resultado=resultado_evaluado,
+                temperatura=clima.temperatura_actual,
+                uv=clima.indice_uv,
+                viento=clima.velocidad_viento,
+                idioma=idioma_final,
+                temperatura_arena=clima.temperatura_suelo_arena,
+                ventana_pico_uv=clima.ventana_pico_uv,
+                seguridad_horaria=seguridad_horaria_ctx,
+            )
+            texto_recomendacion = f"{fb.summary} {fb.climate_justification}"
+            consejos_finales = fb.precautions or resultado_evaluado.consejos
 
         fecha_generacion = datetime.now(tz=timezone.utc)
         return RecomendacionResponse(
@@ -190,7 +211,7 @@ class WeatherRecommendationFacade:
             score=round(score_final, 2),
             nivel=nivel_final,
             recommendation_text=texto_recomendacion,
-            consejos=consejos_gemini or resultado_evaluado.consejos,
+            consejos=consejos_finales,
             generated_at=fecha_generacion,
             es_planificacion_manana=eval_seg.es_planificacion_manana,
             hora_sugerida=eval_seg.hora_sugerida,

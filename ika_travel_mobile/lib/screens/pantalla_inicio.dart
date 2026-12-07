@@ -406,10 +406,15 @@ class _PantallaInicioState extends State<PantallaInicio> {
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Text(
-                                    _clima != null
-                                        ? (_clima!['descripcion_clima'] ??
-                                              'Desconocido')
-                                        : 'Soleado',
+                                    (_clima != null
+                                            ? (_clima!['descripcion_clima'] ??
+                                                  'Desconocido')
+                                            : 'Soleado')
+                                        .toString()
+                                        .replaceAll(
+                                          RegExp(r'muy\s+nuboso', caseSensitive: false),
+                                          'Muy nubloso',
+                                        ),
                                     textAlign: TextAlign.right,
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
@@ -421,8 +426,9 @@ class _PantallaInicioState extends State<PantallaInicio> {
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 20),
+                            const SizedBox(height: 16),
                             Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
                                 Builder(
                                   builder: (context) {
@@ -452,62 +458,64 @@ class _PantallaInicioState extends State<PantallaInicio> {
                                           ? const Color(0xFF90CAF9)
                                           : Colors.blueGrey;
                                     }
-                                    return Icon(icono, size: 55, color: color);
+                                    return Icon(icono, size: 42, color: color);
                                   },
                                 ),
                                 const SizedBox(width: 8),
-                                // Flexible, no Expanded: con la letra del
-                                // sistema en grande la columna de viento/
-                                // humedad/UV crece, y el número de la
-                                // temperatura debe poder encogerse en vez de
-                                // empujar la fila fuera de la tarjeta.
-                                Flexible(
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    alignment: Alignment.centerLeft,
-                                    child: Text(
-                                      _clima != null
-                                          ? '${(_clima!['temperatura_actual'] as num).round()}°C'
-                                          : '26°C',
-                                      style: TextStyle(
-                                        fontSize: 42,
-                                        fontWeight: FontWeight.bold,
-                                        color: colorTexto,
-                                      ),
-                                    ),
+                                Text(
+                                  _clima != null
+                                      ? '${(_clima!['temperatura_actual'] as num).round()}°C'
+                                      : '26°C',
+                                  style: TextStyle(
+                                    fontSize: 34,
+                                    fontWeight: FontWeight.bold,
+                                    color: colorTexto,
                                   ),
                                 ),
-                                const SizedBox(width: 8),
-                                // También flexible: "Viento / Humedad / UV" se
-                                // alarga al traducir y al agrandar la letra.
-                                Flexible(
+                                const SizedBox(width: 14),
+                                Expanded(
                                   child: Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      Text(
-                                        '${context.tr('viento')}  ${_clima != null ? (_clima!['velocidad_viento'] as num).round() : '12'} km/h',
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          color: colorTextoSecundario,
+                                      FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(
+                                          '${context.tr('viento')} ${_clima != null ? (_clima!['velocidad_viento'] as num).round() : '12'} km/h',
+                                          maxLines: 1,
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            color: colorTextoSecundario,
+                                          ),
                                         ),
                                       ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        '${context.tr('humedad')}  ${_clima != null ? (_clima!['humedad'] as num).round() : '48'}%',
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          color: colorTextoSecundario,
+                                      const SizedBox(height: 3),
+                                      FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(
+                                          '${context.tr('humedad')} ${_clima != null ? (_clima!['humedad'] as num).round() : '48'}%',
+                                          maxLines: 1,
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            color: colorTextoSecundario,
+                                          ),
                                         ),
                                       ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        '${context.tr('uv')}  ${_clima != null ? (_clima!['indice_uv'] as num).round() : 'Alto'}${_clima != null && ((_clima!['indice_uv'] as num?) ?? 0) >= 11 ? ' (EXTREMO)' : ''}',
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: _clima != null && ((_clima!['indice_uv'] as num?) ?? 0) >= 11 ? FontWeight.bold : FontWeight.normal,
-                                          color: _clima != null && ((_clima!['indice_uv'] as num?) ?? 0) >= 11 ? const Color(0xFFD32F2F) : colorTextoSecundario,
+                                      const SizedBox(height: 3),
+                                      FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(
+                                          '${context.tr('uv')} ${_clima != null ? (_clima!['indice_uv'] as num).round() : 'Alto'}${_clima != null && ((_clima!['indice_uv'] as num?) ?? 0) >= 11 ? ' (EXTREMO)' : ''}',
+                                          maxLines: 1,
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: _clima != null && ((_clima!['indice_uv'] as num?) ?? 0) >= 11 ? FontWeight.bold : FontWeight.normal,
+                                            color: _clima != null && ((_clima!['indice_uv'] as num?) ?? 0) >= 11 ? const Color(0xFFD32F2F) : colorTextoSecundario,
+                                          ),
                                         ),
                                       ),
                                     ],

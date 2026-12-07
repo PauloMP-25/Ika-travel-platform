@@ -15,7 +15,9 @@ import '../services/destinos_service.dart';
 
 /// Pantalla principal del planificador de viajes.
 class PantallaPlaner extends StatefulWidget {
-  const PantallaPlaner({super.key});
+  final bool autoCalcularRuta;
+
+  const PantallaPlaner({super.key, this.autoCalcularRuta = false});
 
   @override
   State<PantallaPlaner> createState() => _PantallaPlanerState();
@@ -34,7 +36,19 @@ class _PantallaPlanerState extends State<PantallaPlaner>
       duration: const Duration(milliseconds: 300),
       vsync: this,
     );
-    _itinerarioService.cargarItinerario();
+    _inicializarPlaner();
+  }
+
+  Future<void> _inicializarPlaner() async {
+    if (widget.autoCalcularRuta && _itinerarioService.itinerario != null) {
+      await _itinerarioService.cargarPlanesGuardados();
+      if (!mounted) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _calcularRutas();
+      });
+    } else {
+      await _itinerarioService.cargarItinerario();
+    }
   }
 
   @override
@@ -431,7 +445,17 @@ class _PantallaPlanerState extends State<PantallaPlaner>
                 ),
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
+            _BotonesMapa(
+              icon: Icons.bookmark_add_outlined,
+              onTap: _guardarPlanActualDialog,
+            ),
+            const SizedBox(width: 6),
+            _BotonesMapa(
+              icon: Icons.bookmarks_outlined,
+              onTap: _abrirPlanesGuardados,
+            ),
+            const SizedBox(width: 6),
             _BotonesMapa(
               icon: Icons.center_focus_strong_outlined,
               onTap: () {
@@ -533,6 +557,247 @@ class _PantallaPlanerState extends State<PantallaPlaner>
         if (polylines.isNotEmpty) PolylineLayer(polylines: polylines),
         if (marcadores.isNotEmpty) MarkerLayer(markers: marcadores),
       ],
+    );
+  }
+
+  Future<void> _guardarPlanActualDialog() async {
+    final it = _itinerarioService.itinerario;
+    if (it == null || it.destinos.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Agrega al menos un destino antes de guardar tu plan.'),
+        ),
+      );
+      return;
+    }
+    final ctrl = TextEditingController(text: it.titulo);
+    final nombre = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text(
+          'Guardar plan con nombre',
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+        ),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: InputDecoration(
+            labelText: 'Nombre del plan',
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColores.naranjaBoton,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+            child: const Text('Guardar'),
+          ),
+        ],
+      ),
+    );
+    if (nombre == null || !mounted) return;
+    await _itinerarioService.guardarPlanActualConNombre(nombre);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Plan "$nombre" guardado en Mis Planes.')),
+    );
+  }
+
+  void _abrirPlanesGuardados() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => ValueListenableBuilder<List<ItinerarioViaje>>(
+        valueListenable: _itinerarioService.planesGuardadosNotifier,
+        builder: (_, planes, __) {
+          return Container(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(ctx).size.height * 0.72,
+            ),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.bookmarks_rounded,
+                          color: AppColores.naranjaBoton,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Mis Planes Guardados (${planes.length})',
+                            style: const TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.bold,
+                              color: AppColores.marronOscuro,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close),
+                          onPressed: () => Navigator.pop(ctx),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    if (planes.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 28),
+                        child: Center(
+                          child: Text(
+                            'Aún no tienes planes guardados.\nGuarda un plan desde aquí o desde Recomendación del Día.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: AppColores.grisTexto),
+                          ),
+                        ),
+                      )
+                    else
+                      Flexible(
+                        child: ListView.separated(
+                          shrinkWrap: true,
+                          itemCount: planes.length,
+                          separatorBuilder: (_, __) => const SizedBox(height: 10),
+                          itemBuilder: (_, i) {
+                            final plan = planes[i];
+                            final nombresDestinos = plan.destinos
+                                .map((d) => d.nombre)
+                                .join(' → ');
+                            return Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: AppColores.arenaFondo,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: AppColores.naranjaBoton
+                                      .withValues(alpha: 0.25),
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          plan.titulo,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 15,
+                                            color: AppColores.marronOscuro,
+                                          ),
+                                        ),
+                                      ),
+                                      IconButton(
+                                        padding: EdgeInsets.zero,
+                                        constraints: const BoxConstraints(),
+                                        icon: const Icon(
+                                          Icons.delete_outline,
+                                          size: 20,
+                                          color: Color(0xFFD32F2F),
+                                        ),
+                                        onPressed: () => _itinerarioService
+                                            .eliminarPlanGuardado(plan.id),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '${plan.destinos.length} paradas: $nombresDestinos',
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColores.marronOscuro,
+                                    ),
+                                  ),
+                                  if (plan.resumenIA != null &&
+                                      plan.resumenIA!.isNotEmpty) ...[
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      plan.resumenIA!,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        color: AppColores.grisTexto,
+                                      ),
+                                    ),
+                                  ],
+                                  const SizedBox(height: 10),
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: ElevatedButton.icon(
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: AppColores.naranjaBoton,
+                                        foregroundColor: Colors.white,
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 9,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                        ),
+                                      ),
+                                      icon: const Icon(
+                                        Icons.navigation_rounded,
+                                        size: 16,
+                                      ),
+                                      label: const Text(
+                                        'Abrir en mapa para navegar GPS',
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                      onPressed: () async {
+                                        Navigator.pop(ctx);
+                                        await _itinerarioService
+                                            .abrirPlanGuardado(plan);
+                                        if (!mounted) return;
+                                        if (!plan.tieneRutas) {
+                                          await _calcularRutas();
+                                        } else {
+                                          _centrarMapa(plan);
+                                        }
+                                      },
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 

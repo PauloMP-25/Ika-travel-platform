@@ -92,6 +92,12 @@ class PuntoItinerario {
   /// Tiempo sugerido de estadía/visita en este punto (en minutos)
   final int tiempoVisitaMinutos;
 
+  /// Franja u horario sugerido por la IA (p. ej. "Mañana • 08:30 - 12:00")
+  final String? horarioSugerido;
+
+  /// Objetos recomendados para llevar a esta parada
+  final List<String> objetosRecomendados;
+
   const PuntoItinerario({
     required this.id,
     required this.nombre,
@@ -99,6 +105,8 @@ class PuntoItinerario {
     required this.coordenadas,
     this.esUbicacionSimulada = false,
     this.tiempoVisitaMinutos = 45,
+    this.horarioSugerido,
+    this.objetosRecomendados = const [],
   });
 
   String get tiempoVisitaFormateado {
@@ -117,6 +125,9 @@ class PuntoItinerario {
         'lon': coordenadas.longitude,
         'esUbicacionSimulada': esUbicacionSimulada,
         'tiempoVisitaMinutos': tiempoVisitaMinutos,
+        if (horarioSugerido != null) 'horarioSugerido': horarioSugerido,
+        if (objetosRecomendados.isNotEmpty)
+          'objetosRecomendados': objetosRecomendados,
       };
 
   factory PuntoItinerario.fromJson(Map<String, dynamic> json) =>
@@ -130,6 +141,11 @@ class PuntoItinerario {
         ),
         esUbicacionSimulada: json['esUbicacionSimulada'] as bool? ?? false,
         tiempoVisitaMinutos: json['tiempoVisitaMinutos'] as int? ?? 45,
+        horarioSugerido: json['horarioSugerido'] as String?,
+        objetosRecomendados: (json['objetosRecomendados'] as List<dynamic>?)
+                ?.map((e) => e.toString())
+                .toList() ??
+            const [],
       );
 
   @override
@@ -260,12 +276,16 @@ class ItinerarioViaje {
 
   final DateTime fechaCreacion;
 
+  /// Resumen de recomendación IA asociada al plan (cuando nace desde Recomendación del Día)
+  final String? resumenIA;
+
   const ItinerarioViaje({
     required this.id,
     required this.titulo,
     required this.puntos,
     this.tramos = const [],
     required this.fechaCreacion,
+    this.resumenIA,
   });
 
   PuntoItinerario? get origen => puntos.isNotEmpty ? puntos.first : null;
@@ -327,16 +347,19 @@ class ItinerarioViaje {
       tramos.any((t) => t.fuenteRuta == FuenteRuta.simulada);
 
   ItinerarioViaje copyWith({
+    String? id,
     String? titulo,
     List<PuntoItinerario>? puntos,
     List<TramoRuta>? tramos,
+    String? resumenIA,
   }) =>
       ItinerarioViaje(
-        id: id,
+        id: id ?? this.id,
         titulo: titulo ?? this.titulo,
         puntos: puntos ?? this.puntos,
         tramos: tramos ?? this.tramos,
         fechaCreacion: fechaCreacion,
+        resumenIA: resumenIA ?? this.resumenIA,
       );
 
   Map<String, dynamic> toJson() => {
@@ -345,6 +368,7 @@ class ItinerarioViaje {
         'puntos': puntos.map((p) => p.toJson()).toList(),
         'tramos': tramos.map((t) => t.toJson()).toList(),
         'fechaCreacion': fechaCreacion.toIso8601String(),
+        if (resumenIA != null) 'resumenIA': resumenIA,
       };
 
   factory ItinerarioViaje.fromJson(Map<String, dynamic> json) =>
@@ -358,6 +382,7 @@ class ItinerarioViaje {
             .map((t) => TramoRuta.fromJson(t as Map<String, dynamic>))
             .toList(),
         fechaCreacion: DateTime.parse(json['fechaCreacion'] as String),
+        resumenIA: json['resumenIA'] as String?,
       );
 
   /// Crea un itinerario vacío listo para usar

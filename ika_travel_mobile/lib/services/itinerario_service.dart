@@ -6,6 +6,9 @@ import 'persistencia_service.dart';
 /// Clave de almacenamiento para el itinerario activo
 const _claveItinerario = 'itinerario_activo';
 
+/// Clave de almacenamiento para la biblioteca de planes guardados con nombre
+const _clavePlanesGuardados = 'planes_guardados_v1';
+
 /// Estado de cálculo de rutas
 enum EstadoCalculo { inactivo, calculando, completado, errorParcial }
 
@@ -27,6 +30,10 @@ class ItinerarioService {
   final ValueNotifier<ItinerarioViaje?> itinerarioNotifier =
       ValueNotifier(null);
 
+  /// Lista de planes guardados con nombre por el usuario
+  final ValueNotifier<List<ItinerarioViaje>> planesGuardadosNotifier =
+      ValueNotifier(const []);
+
   /// Estado actual del cálculo de rutas
   final ValueNotifier<EstadoCalculo> estadoCalculoNotifier =
       ValueNotifier(EstadoCalculo.inactivo);
@@ -36,6 +43,7 @@ class ItinerarioService {
       ValueNotifier('');
 
   ItinerarioViaje? get itinerario => itinerarioNotifier.value;
+  List<ItinerarioViaje> get planesGuardados => planesGuardadosNotifier.value;
 
   // ─────────────────────────────────────────────────
   // Ciclo de vida del itinerario
@@ -47,8 +55,9 @@ class ItinerarioService {
     estadoCalculoNotifier.value = EstadoCalculo.inactivo;
   }
 
-  /// Carga el itinerario guardado. Si no existe, crea uno nuevo.
+  /// Carga el itinerario guardado y la lista de planes guardados.
   Future<void> cargarItinerario() async {
+    await cargarPlanesGuardados();
     try {
       final json = await _persistencia.leerJson(_claveItinerario);
       if (json != null) {
@@ -60,6 +69,95 @@ class ItinerarioService {
       debugPrint('[ItinerarioService] Error al cargar: $e');
       crearNuevoItinerario();
     }
+  }
+
+  Future<void> cargarPlanesGuardados() async {
+    try {
+      final json = await _persistencia.leerJson(_clavePlanesGuardados);
+      if (json != null && json['planes'] is List) {
+        final lista = (json['planes'] as List)
+            .map((e) => ItinerarioViaje.fromJson(e as Map<String, dynamic>))
+            .toList();
+        planesGuardadosNotifier.value = lista;
+      }
+    } catch (e) {
+      debugPrint('[ItinerarioService] Error al cargar planes guardados: $e');
+    }
+  }
+
+  Future<void> _persistirPlanesGuardados(List<ItinerarioViaje> lista) async {
+    planesGuardadosNotifier.value = List.unmodifiable(lista);
+    try {
+      await _persistencia.guardarJson(_clavePlanesGuardados, {
+        'planes': lista.map((p) => p.toJson()).toList(),
+      });
+    } catch (e) {
+      debugPrint('[ItinerarioService] Error al persistir planes guardados: $e');
+    }
+  }
+
+  /// Crea un plan con los destinos propuestos por la IA, lo guarda con nombre
+  /// y lo deja activo para visualizar y navegar por GPS en PantallaPlaner.
+  Future<ItinerarioViaje> crearYGuardarPlanDesdeIA({
+    required String nombrePlan,
+    required List<PuntoItinerario> destinos,
+    String? resumenIA,
+  }) async {
+    await cargarPlanesGuardados();
+    final origenActual =
+        itinerarioNotifier.value?.origen ?? DestinosPredefinidos.origenPredeterminado;
+    final limpios = <PuntoItinerario>[];
+    for (final d in destinos) {
+      if (d.id != origenActual.id && !limpios.any((e) => e.id == d.id)) {
+        limpios.add(d);
+      }
+    }
+    final nuevo = ItinerarioViaje(
+      id: 'plan_ia_${DateTime.now().millisecondsSinceEpoch}',
+      titulo: nombrePlan.trim().isEmpty ? 'Plan IA Ica' : nombrePlan.trim(),
+      puntos: [origenActual, ...limpios],
+      tramos: const [],
+      fechaCreacion: DateTime.now(),
+      resumenIA: resumenIA,
+    );
+    itinerarioNotifier.value = nuevo;
+    estadoCalculoNotifier.value = EstadoCalculo.inactivo;
+    await guardarItinerario();
+
+    final actualizados = [nuevo, ...planesGuardadosNotifier.value];
+    await _persistirPlanesGuardados(actualizados);
+    return nuevo;
+  }
+
+  /// Guarda el itinerario activo en la biblioteca con un nombre personalizado.
+  Future<void> guardarPlanActualConNombre(String nombrePlan) async {
+    await cargarPlanesGuardados();
+    final actual = itinerarioNotifier.value;
+    if (actual == null) return;
+    final titulo = nombrePlan.trim().isEmpty ? actual.titulo : nombrePlan.trim();
+    final planGuardado = actual.copyWith(titulo: titulo);
+    itinerarioNotifier.value = planGuardado;
+    await guardarItinerario();
+
+    final existentes = planesGuardadosNotifier.value
+        .where((p) => p.id != planGuardado.id)
+        .toList();
+    await _persistirPlanesGuardados([planGuardado, ...existentes]);
+  }
+
+  /// Carga un plan guardado previamente como itinerario activo.
+  Future<void> abrirPlanGuardado(ItinerarioViaje plan) async {
+    itinerarioNotifier.value = plan;
+    estadoCalculoNotifier.value =
+        plan.tieneRutas ? EstadoCalculo.completado : EstadoCalculo.inactivo;
+    await guardarItinerario();
+  }
+
+  /// Elimina un plan de la biblioteca de planes guardados.
+  Future<void> eliminarPlanGuardado(String id) async {
+    final filtrados =
+        planesGuardadosNotifier.value.where((p) => p.id != id).toList();
+    await _persistirPlanesGuardados(filtrados);
   }
 
   /// Guarda el itinerario activo en la capa de persistencia
@@ -188,7 +286,15 @@ class ItinerarioService {
         : EstadoCalculo.completado;
     mensajeCalculoNotifier.value = '';
 
-    // Persistir automáticamente al calcular
+    // Persistir automáticamente al calcular y sincronizar si está en planes guardados
     await guardarItinerario();
+    final actual = itinerarioNotifier.value;
+    if (actual != null &&
+        planesGuardadosNotifier.value.any((p) => p.id == actual.id)) {
+      final actualizados = planesGuardadosNotifier.value
+          .map((p) => p.id == actual.id ? actual : p)
+          .toList();
+      await _persistirPlanesGuardados(actualizados);
+    }
   }
 }

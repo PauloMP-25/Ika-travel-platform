@@ -320,7 +320,7 @@ class _PantallaPrestadoresState extends State<PantallaPrestadores> {
                                   prestador.address!,
                                   colorTexto,
                                   colorTextoSec,
-                                  maxLines: 2,
+                                  maxLines: 3,
                                 ),
                               if (prestador.businessHours != null &&
                                   prestador.businessHours!.isNotEmpty)
@@ -329,6 +329,7 @@ class _PantallaPrestadoresState extends State<PantallaPrestadores> {
                                   prestador.businessHours!,
                                   colorTexto,
                                   colorTextoSec,
+                                  maxLines: 3,
                                 ),
                               _filaDato(
                                 'Estado en padrón:',
@@ -434,27 +435,13 @@ class _PantallaPrestadoresState extends State<PantallaPrestadores> {
                         ),
 
                         const SizedBox(height: 24),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                '${context.tr("servicios_tours_cert")} (${cargandoDetalles ? "..." : prestador.tours.length})',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.bold,
-                                  color: colorTexto,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              context.tr('precios_referenciales'),
-                              style: TextStyle(fontSize: 11, color: colorTextoSec),
-                            ),
-                          ],
+                        Text(
+                          'Paquetes y tours (${cargandoDetalles ? "..." : prestador.tours.length})',
+                          style: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.bold,
+                            color: colorTexto,
+                          ),
                         ),
                         const SizedBox(height: 10),
 
@@ -942,12 +929,68 @@ class _PantallaPrestadoresState extends State<PantallaPrestadores> {
                                       ],
                                     ),
                                     const SizedBox(height: 10),
-                                    Text(
-                                      '${prestador.tours.length} ${prestador.tours.length == 1 ? context.tr('servicio_homologado') : context.tr('servicios_homologados')}',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: colorTextoSec,
-                                      ),
+                                    Builder(
+                                      builder: (_) {
+                                        final totalPaquetes =
+                                            prestador.tours.isNotEmpty
+                                                ? prestador.tours.length
+                                                : prestador.tourCount;
+                                        return Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              children: [
+                                                const Icon(
+                                                  Icons.backpack_outlined,
+                                                  size: 14,
+                                                  color:
+                                                      AppColores.naranjaBoton,
+                                                ),
+                                                const SizedBox(width: 6),
+                                                Text(
+                                                  '$totalPaquetes ${totalPaquetes == 1 ? 'paquete turístico disponible' : 'paquetes turísticos disponibles'}',
+                                                  style: TextStyle(
+                                                    fontSize: 12.5,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: colorTexto,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            if (prestador.businessHours !=
+                                                    null &&
+                                                prestador.businessHours!
+                                                    .isNotEmpty) ...[
+                                              const SizedBox(height: 5),
+                                              Row(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Icon(
+                                                    Icons.schedule_rounded,
+                                                    size: 14,
+                                                    color: colorTextoSec,
+                                                  ),
+                                                  const SizedBox(width: 6),
+                                                  Expanded(
+                                                    child: Text(
+                                                      prestador.businessHours!,
+                                                      maxLines: 2,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: TextStyle(
+                                                        fontSize: 12,
+                                                        color: colorTextoSec,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ],
+                                          ],
+                                        );
+                                      },
                                     ),
                                     const SizedBox(height: 8),
                                     Row(

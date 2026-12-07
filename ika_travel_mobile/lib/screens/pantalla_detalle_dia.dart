@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../config/colores_tema.dart';
 import '../config/navegacion_service.dart';
 import '../config/tema.dart';
 import '../config/traducciones_scope.dart';
+import '../models/itinerario_modelo.dart';
+import '../services/itinerario_service.dart';
 import '../services/lugares_service.dart';
 import '../services/texto_ia.dart';
 import '../services/weather_service.dart';
+import 'pantalla_planer.dart';
 
 class PantallaDetalleDia extends StatefulWidget {
   final String tituloActividad;
@@ -55,6 +59,7 @@ class _PantallaDetalleDiaState extends State<PantallaDetalleDia> {
   double _scoreRecomendacion = 0.0;
   String _nivelRecomendacion = '';
   List<dynamic> _consejosIA = [];
+  List<Map<String, dynamic>> _planDelDia = [];
 
   @override
   void initState() {
@@ -94,6 +99,13 @@ class _PantallaDetalleDiaState extends State<PantallaDetalleDia> {
             );
             _scoreRecomendacion = (recIA['score'] as num?)?.toDouble() ?? 0.0;
             _nivelRecomendacion = (recIA['nivel'] as String?) ?? '';
+            final rawPlan = recIA['plan_del_dia'];
+            if (rawPlan is List) {
+              _planDelDia = rawPlan
+                  .whereType<Map>()
+                  .map((m) => Map<String, dynamic>.from(m))
+                  .toList();
+            }
           }
           _cargando = false;
         });
@@ -189,9 +201,14 @@ class _PantallaDetalleDiaState extends State<PantallaDetalleDia> {
     final uv = _climaActual != null
         ? '${(_climaActual!['indice_uv'] as num?)?.round() ?? 0}'
         : '0';
-    final descripcion = _climaActual != null
-        ? (_climaActual!['descripcion_clima'] ?? context.tr('cielo_claro'))
-        : context.tr('cielo_despejado');
+    final descripcion = (_climaActual != null
+            ? (_climaActual!['descripcion_clima'] ?? context.tr('cielo_claro'))
+            : context.tr('cielo_despejado'))
+        .toString()
+        .replaceAll(
+          RegExp(r'muy\s+nuboso', caseSensitive: false),
+          'Muy nubloso',
+        );
 
     return Scaffold(
       backgroundColor: TemaApp.fondo(context),
@@ -350,6 +367,14 @@ class _PantallaDetalleDiaState extends State<PantallaDetalleDia> {
             const SizedBox(height: 12),
             _tarjetaConsejos(colorTexto, colorTextoSecundario, colorTarjeta),
           ],
+          if (_planDelDia.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            _seccionRutaTresParadas(
+              colorTexto,
+              colorTextoSecundario,
+              colorTarjeta,
+            ),
+          ],
           const SizedBox(height: 16),
           SizedBox(
             width: double.infinity,
@@ -362,17 +387,40 @@ class _PantallaDetalleDiaState extends State<PantallaDetalleDia> {
                   borderRadius: BorderRadius.circular(12),
                 ),
               ),
-              icon: const Icon(Icons.explore_outlined),
+              icon: const Icon(Icons.route_rounded),
               label: Text(
-                context.tr('ver_en_mapa'),
+                _planDelDia.isNotEmpty
+                    ? 'Armar este plan (${_planDelDia.length} paradas)'
+                    : 'Armar plan en Planificar',
                 style: const TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 15,
                 ),
               ),
+              onPressed: _abrirDialogoGuardarPlanIA,
+            ),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            height: 44,
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColores.naranjaBoton,
+                side: const BorderSide(color: AppColores.naranjaBoton),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              icon: const Icon(Icons.explore_outlined, size: 18),
+              label: Text(
+                context.tr('ver_en_mapa'),
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                ),
+              ),
               onPressed: () {
-                // Con el lugar conocido, el mapa centra y amplía ese punto
-                // en vez de abrirse en toda la región.
                 final id = _idLugarMapa ?? widget.idLugar;
                 if (id != null && id.isNotEmpty) {
                   NavegacionService.irAMapaConLugar(id, context);
@@ -383,6 +431,258 @@ class _PantallaDetalleDiaState extends State<PantallaDetalleDia> {
             ),
           ),
         ],
+      ],
+    );
+  }
+
+  Future<void> _abrirDialogoGuardarPlanIA() async {
+    final fechaCorta = DateFormat('d MMM', context.locale.languageCode)
+        .format(DateTime.now());
+    final controller = TextEditingController(
+      text: 'Plan Ica IA ($fechaCorta)',
+    );
+
+    final nombreConfirmado = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text(
+          'Guardar tu plan inteligente',
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Ponle un nombre a tu plan. Se guardará con la recomendación de la IA y abrirá el mapa con tus paradas listas para navegar por GPS.',
+              style: TextStyle(fontSize: 13),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: InputDecoration(
+                labelText: 'Nombre del plan',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColores.naranjaBoton,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            child: const Text('Guardar y planificar'),
+          ),
+        ],
+      ),
+    );
+
+    if (nombreConfirmado == null || !mounted) return;
+
+    final destinos = <PuntoItinerario>[];
+    for (final bloque in _planDelDia) {
+      final lat = (bloque['latitud'] as num?)?.toDouble();
+      final lon = (bloque['longitud'] as num?)?.toDouble();
+      if (lat == null || lon == null) continue;
+      final tituloFranja = bloque['titulo_franja']?.toString() ?? '';
+      final horario = bloque['horario_sugerido']?.toString() ?? '';
+      final objetos = (bloque['objetos_recomendados'] as List?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const <String>[];
+      destinos.add(
+        PuntoItinerario(
+          id: bloque['atractivo_id']?.toString() ??
+              'ia_${destinos.length}_${DateTime.now().millisecondsSinceEpoch}',
+          nombre: bloque['atractivo_nombre']?.toString() ?? 'Destino en Ica',
+          descripcion: bloque['motivo']?.toString() ??
+              bloque['categoria']?.toString() ??
+              'Parada recomendada por IA',
+          coordenadas: LatLng(lat, lon),
+          tiempoVisitaMinutos: 90,
+          horarioSugerido: [tituloFranja, horario]
+              .where((s) => s.isNotEmpty)
+              .join(' • '),
+          objetosRecomendados: objetos,
+        ),
+      );
+    }
+
+    if (destinos.isEmpty) {
+      final lugares = await LugaresService().obtenerLugares();
+      for (final l in lugares.where((e) => e.tieneCoordenadas).take(3)) {
+        destinos.add(
+          PuntoItinerario(
+            id: l.id,
+            nombre: l.nombre,
+            descripcion: l.categoriaPrincipal,
+            coordenadas: l.coordenadas!,
+            tiempoVisitaMinutos: 90,
+          ),
+        );
+      }
+    }
+
+    await ItinerarioService().crearYGuardarPlanDesdeIA(
+      nombrePlan: nombreConfirmado,
+      destinos: destinos,
+      resumenIA: _textoRecomendacionIA,
+    );
+
+    if (!mounted) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const PantallaPlaner(autoCalcularRuta: true),
+      ),
+    );
+  }
+
+  Widget _seccionRutaTresParadas(
+    Color colorTexto,
+    Color colorTextoSecundario,
+    Color colorTarjeta,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Icon(
+              Icons.schedule_rounded,
+              size: 18,
+              color: AppColores.naranjaBoton,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Plan sugerido por horarios (${_planDelDia.length} paradas)',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: colorTexto,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        ..._planDelDia.asMap().entries.map((entry) {
+          final idx = entry.key;
+          final b = entry.value;
+          final franja = b['franja']?.toString() ?? '';
+          final tituloFranja = b['titulo_franja']?.toString() ?? 'Parada ${idx + 1}';
+          final horario = b['horario_sugerido']?.toString() ?? '';
+          final nombre = b['atractivo_nombre']?.toString() ?? '';
+          final motivo = b['motivo']?.toString() ?? '';
+          final objetos = (b['objetos_recomendados'] as List?)
+                  ?.map((e) => e.toString())
+                  .toList() ??
+              const <String>[];
+
+          IconData icono = Icons.wb_sunny_outlined;
+          Color colorFranja = const Color(0xFFE65100);
+          if (franja == 'manana') {
+            icono = Icons.wb_twilight_rounded;
+            colorFranja = const Color(0xFF1565C0);
+          } else if (franja == 'noche') {
+            icono = Icons.nightlight_round;
+            colorFranja = const Color(0xFF5E35B1);
+          }
+
+          return Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: colorTarjeta,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: colorFranja.withValues(alpha: 0.3),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(icono, size: 18, color: colorFranja),
+                    const SizedBox(width: 6),
+                    Text(
+                      '$tituloFranja • $horario',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.bold,
+                        color: colorFranja,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '${idx + 1}. $nombre',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: colorTexto,
+                  ),
+                ),
+                if (motivo.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    motivo,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: colorTextoSecundario,
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+                if (objetos.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: objetos
+                        .map(
+                          (obj) => Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colorFranja.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              obj,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: colorTexto,
+                              ),
+                            ),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                ],
+              ],
+            ),
+          );
+        }),
       ],
     );
   }

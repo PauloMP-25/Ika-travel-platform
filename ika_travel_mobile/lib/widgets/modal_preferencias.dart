@@ -368,8 +368,9 @@ class _ContenidoPreferenciasState extends State<_ContenidoPreferencias> {
   }
 
   Widget _barraInferior(bool puedeGuardar) {
+    final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
     return Container(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 18),
+      padding: EdgeInsets.fromLTRB(20, 12, 20, 22 + bottomInset),
       decoration: BoxDecoration(
         color: Colors.white,
         boxShadow: [
@@ -380,55 +381,55 @@ class _ContenidoPreferenciasState extends State<_ContenidoPreferencias> {
           ),
         ],
       ),
-      // Uno debajo del otro: lado a lado, "Omitir por ahora" se come el
-      // ancho y "Guardar preferencias" se desborda en pantallas angostas o
-      // con la letra del sistema en grande.
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              onPressed: puedeGuardar ? _guardar : null,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColores.naranjaBoton,
-                foregroundColor: Colors.white,
-                disabledBackgroundColor:
-                    AppColores.naranjaBoton.withValues(alpha: 0.35),
-                disabledForegroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14)),
-                elevation: 2,
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: puedeGuardar ? _guardar : null,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColores.naranjaBoton,
+                  foregroundColor: Colors.white,
+                  disabledBackgroundColor:
+                      AppColores.naranjaBoton.withValues(alpha: 0.35),
+                  disabledForegroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14)),
+                  elevation: 2,
+                ),
+                child: _guardando
+                    ? const SizedBox(
+                        height: 18,
+                        width: 18,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: Colors.white),
+                      )
+                    : Text(
+                        context.tr('pref_guardar'),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                            fontSize: 14.5, fontWeight: FontWeight.bold),
+                      ),
               ),
-              child: _guardando
-                  ? const SizedBox(
-                      height: 18,
-                      width: 18,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Colors.white),
-                    )
-                  : Text(
-                      context.tr('pref_guardar'),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                          fontSize: 14.5, fontWeight: FontWeight.bold),
-                    ),
             ),
-          ),
-          const SizedBox(height: 2),
-          TextButton(
-            onPressed: _guardando ? null : _omitir,
-            style: TextButton.styleFrom(
-              foregroundColor: AppColores.grisTexto,
-              minimumSize: const Size(double.infinity, 40),
+            const SizedBox(height: 6),
+            TextButton(
+              onPressed: _guardando ? null : _omitir,
+              style: TextButton.styleFrom(
+                foregroundColor: AppColores.grisTexto,
+                minimumSize: const Size(double.infinity, 44),
+              ),
+              child: Text(
+                context.tr('pref_omitir'),
+                textAlign: TextAlign.center,
+              ),
             ),
-            child: Text(
-              context.tr('pref_omitir'),
-              textAlign: TextAlign.center,
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

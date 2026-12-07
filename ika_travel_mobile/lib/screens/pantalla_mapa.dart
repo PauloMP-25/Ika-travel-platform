@@ -421,8 +421,8 @@ class _PantallaMapaState extends State<PantallaMapa>
         MarkerLayer(
           markers: [
             if (_miUbicacion != null) _marcadorMiUbicacion(_miUbicacion!),
-            for (final ag in _agenciasEnMapa) _marcadorAgencia(ag),
             for (final lugar in visibles) _marcadorLugar(lugar),
+            for (final ag in _agenciasEnMapa) _marcadorAgencia(ag),
           ],
         ),
       ],
@@ -496,6 +496,91 @@ class _PantallaMapaState extends State<PantallaMapa>
               color: Colors.white,
               size: 19,
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _mostrarListaAgenciasMapa() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: TemaApp.tarjeta(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Agencias formales en el mapa (${_agenciasEnMapa.length})',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: TemaApp.texto(ctx),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: _agenciasEnMapa.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  itemBuilder: (_, i) {
+                    final ag = _agenciasEnMapa[i];
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const CircleAvatar(
+                        backgroundColor: Color(0xFF1B8A5A),
+                        radius: 18,
+                        child: Icon(
+                          Icons.storefront_rounded,
+                          color: Colors.white,
+                          size: 18,
+                        ),
+                      ),
+                      title: Text(
+                        ag.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: TemaApp.texto(ctx),
+                        ),
+                      ),
+                      subtitle: Text(
+                        ag.address ?? ag.businessHours ?? 'DIRCETUR validada',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: TemaApp.textoSecundario(ctx),
+                        ),
+                      ),
+                      trailing: const Icon(
+                        Icons.my_location_rounded,
+                        size: 18,
+                        color: Color(0xFF1B8A5A),
+                      ),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        setState(() => _seleccionado = null);
+                        _moverAnimado(
+                          LatLng(ag.latitude!, ag.longitude!),
+                          _zoomLugar,
+                        );
+                        _mostrarFichaAgenciaMapa(ag);
+                      },
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -879,35 +964,84 @@ class _PantallaMapaState extends State<PantallaMapa>
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-            decoration: BoxDecoration(
-              color: colorTarjeta.withValues(alpha: 0.95),
-              borderRadius: BorderRadius.circular(20),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.1),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.pin_drop_rounded,
-                    size: 15, color: AppColores.naranjaBoton),
-                const SizedBox(width: 6),
-                Text(
-                  '${visibles.length} ${context.tr('encontrados')}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: TemaApp.texto(context),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (_agenciasEnMapa.isNotEmpty) ...[
+                GestureDetector(
+                  onTap: _mostrarListaAgenciasMapa,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 7,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1B8A5A),
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.14),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.storefront_rounded,
+                          size: 15,
+                          color: Colors.white,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          '${_agenciasEnMapa.length} agencias DIRCETUR',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
+                const SizedBox(height: 8),
               ],
-            ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                decoration: BoxDecoration(
+                  color: colorTarjeta.withValues(alpha: 0.95),
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.1),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.pin_drop_rounded,
+                        size: 15, color: AppColores.naranjaBoton),
+                    const SizedBox(width: 6),
+                    Text(
+                      '${visibles.length} ${context.tr('encontrados')}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: TemaApp.texto(context),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
           const Spacer(),
           Column(

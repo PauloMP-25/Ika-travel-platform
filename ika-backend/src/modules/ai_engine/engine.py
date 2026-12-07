@@ -34,56 +34,71 @@ class MotorGeminiClima:
     async def generar_recomendacion_estructurada(
         self, prompt_xml: str, idioma: str = "es"
     ) -> Optional[RecomendacionEnriquecida]:
-        """Invoca a Gemini con Structured Outputs en base al prompt XML estructurado."""
+        """Invoca a Gemini con Structured Outputs en base al prompt XML estructurado.
+
+        Si el modelo principal falla (p. ej. 404/no disponible), intenta con modelos
+        estables de respaldo antes de delegar al fallback determinista.
+        """
         if not self._api_key:
             logger.info("[GEMINI-CLIMA] No hay GEMINI_API_KEY configurada; se usará fallback.")
             return None
 
-        t0 = time.time()
-        try:
-            client = self._obtener_cliente()
-            resp = await asyncio.wait_for(
-                client.aio.models.generate_content(
-                    model=self._modelo,
-                    contents=prompt_xml,
-                    config=types.GenerateContentConfig(
-                        temperature=0.2,
-                        response_mime_type="application/json",
-                        response_schema=RecomendacionEnriquecida,
+        modelos_a_probar: list[str] = [self._modelo]
+        for candidato in ("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"):
+            if candidato not in modelos_a_probar:
+                modelos_a_probar.append(candidato)
+
+        client = self._obtener_cliente()
+        for modelo_actual in modelos_a_probar:
+            t0 = time.time()
+            try:
+                resp = await asyncio.wait_for(
+                    client.aio.models.generate_content(
+                        model=modelo_actual,
+                        contents=prompt_xml,
+                        config=types.GenerateContentConfig(
+                            temperature=0.2,
+                            response_mime_type="application/json",
+                            response_schema=RecomendacionEnriquecida,
+                        ),
                     ),
-                ),
-                timeout=self._timeout_segundos,
-            )
+                    timeout=self._timeout_segundos,
+                )
 
-            duracion = time.time() - t0
+                duracion = time.time() - t0
 
-            if not resp.text:
-                logger.warning("[GEMINI-CLIMA] Gemini devolvió respuesta vacía.")
-                return None
+                if not resp.text:
+                    logger.warning("[GEMINI-CLIMA] Gemini (%s) devolvió respuesta vacía.", modelo_actual)
+                    continue
 
-            # Registro visual de consumo de tokens
-            registrar_consumo_tokens(
-                operacion="Recomendación Meteorológica Inteligente",
-                modelo=self._modelo,
-                tiempo_segundos=duracion,
-                usage_metadata=getattr(resp, "usage_metadata", None),
-                detalles_extra=f"Idioma: {idioma} | Salida: JSON estructurado",
-            )
+                registrar_consumo_tokens(
+                    operacion="Recomendación Meteorológica Inteligente",
+                    modelo=modelo_actual,
+                    tiempo_segundos=duracion,
+                    usage_metadata=getattr(resp, "usage_metadata", None),
+                    detalles_extra=f"Idioma: {idioma} | Salida: JSON estructurado",
+                )
 
-            rec = RecomendacionEnriquecida.model_validate_json(resp.text)
-            idioma_norm = idioma.strip().lower()
-            if idioma_norm in ("jp", "jpn", "ja"):
-                rec.language = "ja"
-            elif idioma_norm in ("zh", "zh-cn", "zh-tw", "cn"):
-                rec.language = "zh"
-            elif idioma_norm.startswith("en"):
-                rec.language = "en"
-            else:
-                rec.language = "es"
-            rec.source = "gemini"
-            return rec
+                rec = RecomendacionEnriquecida.model_validate_json(resp.text)
+                idioma_norm = idioma.strip().lower()
+                if idioma_norm in ("jp", "jpn", "ja"):
+                    rec.language = "ja"
+                elif idioma_norm in ("zh", "zh-cn", "zh-tw", "cn"):
+                    rec.language = "zh"
+                elif idioma_norm.startswith("en"):
+                    rec.language = "en"
+                else:
+                    rec.language = "es"
+                rec.source = "gemini"
+                return rec
 
-        except Exception as exc:
-            duracion = time.time() - t0
-            logger.warning("[GEMINI-CLIMA] Excepción al llamar a Gemini (%s): %s", type(exc).__name__, exc)
-            return None
+            except Exception as exc:
+                logger.warning(
+                    "[GEMINI-CLIMA] Excepción con modelo %s (%s): %s",
+                    modelo_actual,
+                    type(exc).__name__,
+                    exc,
+                )
+                continue
+
+        return None

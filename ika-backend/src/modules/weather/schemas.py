@@ -107,6 +107,22 @@ class AlertaLeidaRequest(BaseModel):
     read: bool = True
 
 
+class BloquePlanDia(BaseModel):
+    """Parada recomendada dentro del itinerario diario inteligente (Mañana / Tarde / Noche)."""
+
+    franja: str = Field(..., description="manana | tarde | noche")
+    titulo_franja: str = Field(..., description="Etiqueta visible de la franja horaria")
+    horario_sugerido: str = Field(..., description="Rango horario sugerido, ej. '08:30 - 12:00'")
+    atractivo_id: UUID
+    atractivo_nombre: str
+    categoria: str = "general"
+    latitud: float
+    longitud: float
+    score: float = Field(..., ge=0, le=1)
+    motivo: str
+    objetos_recomendados: list[str] = []
+
+
 class RecomendacionResponse(BaseModel):
     atractivo_id: UUID
     atractivo_nombre: str
@@ -118,6 +134,7 @@ class RecomendacionResponse(BaseModel):
     es_planificacion_manana: bool = False
     hora_sugerida: str | None = None
     normativa_oficial: str | None = None
+    plan_del_dia: list[BloquePlanDia] = []
 
 
 # ======================================================================

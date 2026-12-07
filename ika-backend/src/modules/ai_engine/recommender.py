@@ -12,7 +12,11 @@ from src.modules.weather.scoring import ResultadoRecomendacion
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["generar_recomendacion_enriquecida", "redactar_con_gemini"]
+__all__ = [
+    "generar_recomendacion_enriquecida",
+    "redactar_con_gemini",
+    "construir_fallback_enriquecido",
+]
 
 
 # Motor Gemini singleton / perezoso
@@ -28,6 +32,112 @@ def _obtener_motor_gemini() -> MotorGeminiClima:
             timeout_segundos=configuracion.GEMINI_TIMEOUT_SEGUNDOS,
         )
     return _motor_gemini
+
+
+def construir_fallback_enriquecido(
+    *,
+    nombre_atractivo: str,
+    resultado: ResultadoRecomendacion,
+    temperatura: float,
+    uv: float,
+    viento: float,
+    idioma: str = "es",
+    temperatura_arena: float | None = None,
+    ventana_pico_uv: str | None = None,
+    seguridad_horaria: dict | None = None,
+) -> RecomendacionEnriquecida:
+    """Genera una narrativa estructurada y consejos sin I/O (< 150 ms) cuando Gemini no responde."""
+    idioma_norm = (idioma or "es").strip().lower()
+    if idioma_norm in ("jp", "jpn", "ja"):
+        lang_code = "ja"
+    elif idioma_norm in ("zh", "zh-cn", "zh-tw", "cn"):
+        lang_code = "zh"
+    elif idioma_norm.startswith("en"):
+        lang_code = "en"
+    else:
+        lang_code = "es"
+
+    if lang_code == "en":
+        prendas = ["Light breathable clothing", "Sunglasses", "Sun hat"]
+        if viento >= 30:
+            prendas.append("Windbreaker jacket")
+        if temperatura_arena and temperatura_arena >= 38:
+            prendas.append("Closed-toe shoes for hot sand")
+        precauciones = list(resultado.consejos) or [
+            "Stay hydrated throughout the tour",
+            "Use SPF 50+ sunscreen and choose DIRCETUR-registered agencies",
+        ]
+        if resultado.nivel == "no_recomendado":
+            resumen = f"Visiting {nombre_atractivo} is not recommended right now due to weather or safety alerts."
+            justificacion = (
+                f"Adverse conditions ({temperatura:.0f} °C, wind {viento:.0f} km/h, UV {uv:.0f}). "
+                "Consider indoor cultural or winery alternatives until conditions improve."
+            )
+        elif resultado.nivel == "regular":
+            resumen = f"Visit {nombre_atractivo} with moderate precaution under current Ica weather."
+            justificacion = (
+                f"Current weather shows {temperatura:.0f} °C, wind {viento:.0f} km/h and UV {uv:.0f}. "
+                f"Bring {', '.join(prendas[:3]).lower()} for a comfortable visit."
+            )
+        else:
+            resumen = f"{nombre_atractivo} is your ideal pick right now under favorable Ica weather."
+            justificacion = (
+                f"With {temperatura:.0f} °C, {viento:.0f} km/h wind and UV index {uv:.0f}, "
+                f"conditions fit its {resultado.perfil} profile well. Pack {', '.join(prendas[:3]).lower()}."
+            )
+    else:
+        prendas = ["Ropa ligera y fresca", "Lentes de sol", "Sombrero o gorro"]
+        if viento >= 30:
+            prendas.append("Cortavientos ligero")
+        if temperatura_arena and temperatura_arena >= 38:
+            prendas.append("Calzado deportivo cerrado para arena")
+
+        precauciones = list(resultado.consejos) or [
+            "Lleva agua suficiente y protector solar SPF 50+",
+            "Verifica horarios oficiales y contrata solo agencias formales DIRCETUR",
+        ]
+        if ventana_pico_uv:
+            precauciones.append(f"Evita exposición solar directa entre {ventana_pico_uv}")
+
+        hora_nota = ""
+        if seguridad_horaria and seguridad_horaria.get("hora_sugerida"):
+            hora_nota = f" Horario sugerido: {seguridad_horaria['hora_sugerida']}."
+
+        if resultado.nivel == "no_recomendado":
+            resumen = (
+                f"No se recomienda visitar {nombre_atractivo} en este momento debido a "
+                "condiciones climáticas o alertas de seguridad vigentes."
+            )
+            justificacion = (
+                f"Se registran condiciones adversas ({temperatura:.0f} °C, viento {viento:.0f} km/h, UV {uv:.0f}). "
+                "Prioriza actividades culturales o bodegas bajo techo hasta que mejore el clima."
+            )
+        elif resultado.nivel == "regular":
+            resumen = f"Visita {nombre_atractivo} con precaución moderada aprovechando las ventanas climáticas más suaves."
+            justificacion = (
+                f"El clima actual marca {temperatura:.0f} °C, viento de {viento:.0f} km/h y radiación UV {uv:.0f}.{hora_nota} "
+                f"Te sugerimos llevar {', '.join(prendas[:3]).lower()}."
+            )
+        else:
+            resumen = (
+                f"{nombre_atractivo} es una opción excelente para disfrutar ahora mismo "
+                f"dentro del perfil {resultado.perfil}."
+            )
+            justificacion = (
+                f"Con {temperatura:.0f} °C, viento de {viento:.0f} km/h e índice UV {uv:.0f}, "
+                f"el clima acompaña muy bien el recorrido.{hora_nota} "
+                f"Recuerda llevar {', '.join(prendas[:3]).lower()}."
+            )
+
+    return RecomendacionEnriquecida(
+        summary=resumen,
+        climate_justification=justificacion,
+        clothing=prendas[:4],
+        precautions=precauciones[:4],
+        suitability_score=resultado.score,
+        language=lang_code,
+        source="fallback",
+    )
 
 
 async def generar_recomendacion_enriquecida(
@@ -95,35 +205,16 @@ async def generar_recomendacion_enriquecida(
     if respuesta_gemini is not None:
         return respuesta_gemini
 
-    # Fallback determinista estructurado (< 150 ms, sin I/O)
-    prendas = ["Ropa ligera y fresca", "Lentes de sol", "Sombrero o gorro"]
-    if viento >= 30:
-        prendas.append("Cortavientos")
-    if temperatura_arena and temperatura_arena >= 38:
-        prendas.append("Calzado deportivo cerrado para arena")
-
-    precauciones = list(resultado.consejos) or ["Mantener hidratación constante"]
-    if ventana_pico_uv:
-        precauciones.append(f"Evitar exposición solar directa entre {ventana_pico_uv}")
-
-    if resultado.nivel == "no_recomendado":
-        resumen = f"No se recomienda visitar {nombre_atractivo} en este momento debido a condiciones climáticas o alertas de seguridad vigentes."
-        justificacion = f"Condiciones adversas en la zona ({temperatura:.0f} °C, viento {viento:.0f} km/h, UV {uv:.0f}). Se desaconseja la visita temporalmente por seguridad."
-    elif resultado.nivel == "regular":
-        resumen = f"Visita con precaución moderada en {nombre_atractivo}; toma en cuenta las condiciones del clima."
-        justificacion = f"Clima moderado en la zona: {temperatura:.0f} °C con viento de {viento:.0f} km/h y UV {uv:.0f}."
-    else:
-        resumen = f"Condiciones óptimas en {nombre_atractivo} para disfrutar al máximo."
-        justificacion = f"Clima favorable en Ica: {temperatura:.0f} °C con viento de {viento:.0f} km/h y UV {uv:.0f}."
-
-    return RecomendacionEnriquecida(
-        summary=resumen,
-        climate_justification=justificacion,
-        clothing=prendas[:4],
-        precautions=precauciones[:4],
-        suitability_score=resultado.score,
-        language="en" if idioma == "en" else "es",
-        source="fallback",
+    return construir_fallback_enriquecido(
+        nombre_atractivo=nombre_atractivo,
+        resultado=resultado,
+        temperatura=temperatura,
+        uv=uv,
+        viento=viento,
+        idioma=idioma,
+        temperatura_arena=temperatura_arena,
+        ventana_pico_uv=ventana_pico_uv,
+        seguridad_horaria=seguridad_horaria,
     )
 
 
