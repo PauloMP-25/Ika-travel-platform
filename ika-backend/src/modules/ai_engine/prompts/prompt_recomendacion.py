@@ -37,8 +37,9 @@ def generar_prompt_recomendacion_turistica(
     ventana_pico_uv: str | None = None,
     horas_sol: float | None = None,
     altura_ola: float | None = None,
-    # Memoria continua
+    # Memoria continua y pronóstico del día siguiente
     narrativa_previa: str | None = None,
+    pronostico_manana: dict | None = None,
 ) -> str:
     """Construye el prompt formal en XML delimitando contexto, condiciones e instrucciones."""
     idioma_nombre = "inglés" if idioma == "en" else "español"
@@ -110,12 +111,32 @@ Genera la recomendación estructurada para el turista en {idioma_nombre}:
 5. 'suitability_score': Mantén el valor exacto de {score_calculado:.2f} proveniente del cálculo del sistema.
 </tarea>"""
 
+    bloque_manana = ""
+    if pronostico_manana:
+        t_min = pronostico_manana.get("temp_min")
+        t_max = pronostico_manana.get("temp_max")
+        cond_m = pronostico_manana.get("condicion", "Sin dato")
+        viento_m = pronostico_manana.get("viento_max")
+        bloque_manana = f"""
+<pronostico_manana>
+- Temperatura mínima esperada mañana: {f'{t_min:.1f} °C' if t_min is not None else 'No disponible'}
+- Temperatura máxima esperada mañana: {f'{t_max:.1f} °C' if t_max is not None else 'No disponible'}
+- Viento máximo esperado mañana: {f'{viento_m:.1f} km/h' if viento_m is not None else 'No disponible'}
+- Condición prevista mañana: {cond_m}
+</pronostico_manana>
+"""
+
     return f"""<rol>Asistente Oficial Inteligente de DIRCETUR Ica, Perú</rol>
 <contexto>
 Eres el recomendador turístico oficial para la región Ica (balnearios, oasis, desierto, reservas y valles vitivinícolas).
 Tu única función es redactar la narrativa turística oficial en {idioma_nombre}, basándote estrictamente en los datos meteorológicos y cálculos ya procesados por el sistema.
 </contexto>
-{bloque_narrativa_previa}
+<reglas_estrictas_fidelidad_datos>
+1. FIDELIDAD NUMÉRICA ABSOLUTA: Usa ÚNICAMENTE los valores exactos provistos en <condiciones_meteorologicas>. Por ejemplo, si la temperatura es {temperatura:.1f} °C, está PROHIBIDO mencionar otra cifra diferente.
+2. CLIMA DE MAÑANA: Solo puedes mencionar el clima del día siguiente si existe el bloque <pronostico_manana>, citando exclusivamente sus cifras exactas. Si no existe <pronostico_manana>, NO inventes ni especules sobre el clima de mañana.
+3. CERO ALUCINACIONES: No inventes alertas, horarios ni cifras estadísticas que no figuren en este prompt.
+</reglas_estrictas_fidelidad_datos>
+{bloque_narrativa_previa}{bloque_manana}
 <datos_atractivo>
 - Atractivo principal: {nombre_atractivo}
 - Categoría oficial PERTUR: {categoria_pertur}

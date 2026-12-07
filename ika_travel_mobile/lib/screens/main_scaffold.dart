@@ -4,8 +4,10 @@ import '../config/favoritos_manager.dart';
 import '../config/tema.dart';
 import '../config/navegacion_service.dart';
 import '../config/traducciones_scope.dart';
+import '../services/auth_service.dart';
 import '../services/preferencias_service.dart';
 import '../widgets/modal_preferencias.dart';
+import 'pantalla_admin_dircetur.dart';
 import 'pantalla_inicio.dart';
 import 'pantalla_actividades.dart';
 import 'pantalla_pronostico.dart';
@@ -31,7 +33,11 @@ class _MainScaffoldState extends State<MainScaffold> {
     // que la IA personalice las recomendaciones.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (!PreferenciasService().yaCompletado && !_preferenciasPreguntadas) {
+      final rol = AuthService().usuarioActual?.role.toLowerCase() ?? 'tourist';
+      final esAdminDircetur = rol == 'dircetur_admin' || rol == 'admin';
+      if (!esAdminDircetur &&
+          !PreferenciasService().yaCompletado &&
+          !_preferenciasPreguntadas) {
         _preferenciasPreguntadas = true;
         ModalPreferencias.mostrar(context);
       }
@@ -44,6 +50,11 @@ class _MainScaffoldState extends State<MainScaffold> {
 
   @override
   Widget build(BuildContext context) {
+    final rol = AuthService().usuarioActual?.role.toLowerCase() ?? 'tourist';
+    if (rol == 'dircetur_admin' || rol == 'admin') {
+      return const PantallaAdminDircetur(esPantallaPrincipal: true);
+    }
+
     final List<Widget> pantallas = [
       PantallaInicio(),
       PantallaActividades(onVolverInicio: () => NavegacionService.irAInicio()),

@@ -5,8 +5,7 @@ import '../config/colores_tema.dart';
 import '../config/tema.dart';
 import '../config/traducciones_scope.dart';
 import '../services/auth_service.dart';
-import 'admin/pantalla_admin.dart';
-import 'main_scaffold.dart';
+import 'destino_tras_sesion.dart';
 import 'pantalla_registro.dart';
 
 class PantallaLogin extends StatefulWidget {
@@ -116,19 +115,16 @@ class _PantallaLoginState extends State<PantallaLogin> {
   }
 
   Future<void> _verificarPermisosYEntrar() async {
-    // La cuenta de fiscalización entra directo a su panel. Se corta antes de
-    // tocar el GPS a propósito: ese rol no recorre Ica, no usa el mapa ni el
-    // SOS, así que pedirle la ubicación sería pedir un permiso que nunca va a
-    // usar. Sin este corte el login empujaba MainScaffold (la app de turista)
-    // para todos y el panel solo se alcanzaba escondido desde Ajustes.
+    // La cuenta de fiscalización se corta aquí, antes de tocar el GPS: ese rol
+    // no recorre Ica, no usa el mapa ni el SOS, así que pedirle la ubicación
+    // sería pedir un permiso que nunca va a usar. Se limpia toda la pila,
+    // también si el login se abrió como modal desde la app de turista: si solo
+    // se cerrara el modal, el panel quedaría debajo de pantallas ajenas al rol.
     if (AuthService().usuarioActual?.esAdminDircetur ?? false) {
       if (!mounted) return;
-      // Se limpia toda la pila, también cuando el login se abrió como modal
-      // desde la app de turista: si solo se cerrara el modal, el panel
-      // quedaría debajo de pantallas que ese rol no debe ver.
       Navigator.pushAndRemoveUntil(
         context,
-        MaterialPageRoute(builder: (_) => const PantallaAdmin()),
+        MaterialPageRoute(builder: (_) => destinoTrasIniciarSesion()),
         (_) => false,
       );
       return;
@@ -205,7 +201,7 @@ class _PantallaLoginState extends State<PantallaLogin> {
     } else {
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(builder: (_) => const MainScaffold()),
+        MaterialPageRoute(builder: (_) => destinoTrasIniciarSesion()),
       );
     }
   }

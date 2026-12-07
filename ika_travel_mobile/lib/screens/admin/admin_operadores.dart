@@ -277,17 +277,80 @@ class _AdminOperadoresState extends State<AdminOperadores> {
       if (seguro != true) return;
     }
 
+    // Validar exige el número con el que el prestador figura en el padrón
+    // oficial: es el dato que respalda la decisión, y el backend lo rechaza
+    // si falta. Revocar no lo necesita.
+    String? registro;
+    if (validar) {
+      registro = await _pedirNumeroDeRegistro();
+      if (registro == null) return;
+    }
+
     final ok = validar
-        ? await _admin.validarAgencia(id)
+        ? await _admin.validarAgencia(id, registro!)
         : await _admin.revocarAgencia(id);
     if (!mounted) return;
     _avisar(
       ok
           ? (validar ? 'Prestador validado.' : 'Validación revocada.')
-          : 'El servidor rechazó el cambio. Revisa la clave de administrador.',
+          : 'El servidor rechazó el cambio. Revisa que tu sesión siga activa.',
       error: !ok,
     );
     if (ok) _cargar();
+  }
+
+  /// Pide el número de registro DIRCETUR. Devuelve null si se cancela.
+  Future<String?> _pedirNumeroDeRegistro() async {
+    final control = TextEditingController();
+    final valor = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: TemaAdmin.tarjeta,
+        title: const Text(
+          'Validar prestador',
+          style: TextStyle(fontSize: 15, color: TemaAdmin.texto),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Número con el que figura en el padrón oficial de DIRCETUR.',
+              style: TextStyle(fontSize: 12, color: TemaAdmin.textoTenue),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: control,
+              autofocus: true,
+              style: const TextStyle(fontSize: 13.5, color: TemaAdmin.texto),
+              decoration: const InputDecoration(
+                hintText: 'Ej. RNT-ICA-0123',
+                isDense: true,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancelar'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, control.text.trim()),
+            child: const Text('Validar'),
+          ),
+        ],
+      ),
+    );
+    control.dispose();
+    if (valor == null) return null;
+    if (valor.isEmpty) {
+      if (mounted) {
+        _avisar('Hace falta el número de registro para validar.', error: true);
+      }
+      return null;
+    }
+    return valor;
   }
 
   Future<void> _sincronizar() async {

@@ -118,6 +118,8 @@ class Agency(Base):
     contact_email: Mapped[str | None] = mapped_column(String(200), nullable=True)
     address: Mapped[str | None] = mapped_column(String(250), nullable=True, default="Ica, Perú")
     business_hours: Mapped[str | None] = mapped_column(String(100), nullable=True, default="Lunes a Domingo: 08:00 - 18:00")
+    facebook_url: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    tiktok_url: Mapped[str | None] = mapped_column(String(300), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

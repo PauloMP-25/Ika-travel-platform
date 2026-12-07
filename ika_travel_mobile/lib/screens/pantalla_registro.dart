@@ -7,6 +7,7 @@ import '../config/traducciones.dart';
 import '../config/traducciones_scope.dart';
 import '../services/auth_service.dart';
 import 'main_scaffold.dart';
+import 'pantalla_verificar_correo.dart';
 import 'pantalla_login.dart';
 
 class PantallaRegistro extends StatefulWidget {
@@ -88,10 +89,14 @@ class _PantallaRegistroState extends State<PantallaRegistro> {
         ),
       );
 
-      Navigator.pushAndRemoveUntil(
+      Navigator.pushReplacement(
         context,
-        MaterialPageRoute(builder: (_) => const MainScaffold()),
-        (route) => false,
+        MaterialPageRoute(
+          builder: (_) => PantallaVerificarCorreo(
+            email: _emailController.text.trim(),
+            password: _passwordController.text,
+          ),
+        ),
       );
     } else {
       setState(() => _mensajeError = resultado.mensaje);
@@ -347,8 +352,37 @@ class _PantallaRegistroState extends State<PantallaRegistro> {
                               if (val == null || val.trim().isEmpty) {
                                 return context.tr('ingresa_correo');
                               }
-                              if (!val.contains('@') || !val.contains('.')) {
+                              final correo = val.trim().toLowerCase();
+                              final formatoBasico = RegExp(
+                                r'^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$',
+                              );
+                              if (!formatoBasico.hasMatch(correo)) {
                                 return context.tr('correo_invalido');
+                              }
+                              final dominio = correo.split('@').last;
+                              const dominiosPermitidos = {
+                                'gmail.com',
+                                'googlemail.com',
+                                'outlook.com',
+                                'outlook.es',
+                                'hotmail.com',
+                                'hotmail.es',
+                                'live.com',
+                                'msn.com',
+                                'yahoo.com',
+                                'yahoo.es',
+                                'icloud.com',
+                                'me.com',
+                                'proton.me',
+                                'protonmail.com',
+                              };
+                              final esInstitucional =
+                                  dominio.endsWith('.edu.pe') ||
+                                  dominio.endsWith('.gob.pe') ||
+                                  dominio.endsWith('.org.pe');
+                              if (!dominiosPermitidos.contains(dominio) &&
+                                  !esInstitucional) {
+                                return 'Usa un correo válido (Gmail, Outlook, Hotmail, Yahoo, iCloud o .edu.pe / .gob.pe).';
                               }
                               return null;
                             },

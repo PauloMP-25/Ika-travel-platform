@@ -7,9 +7,35 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from src.modules.users.models import CategoriaTuristicaIca, UserRole
+
+DOMINIOS_CORREO_VALIDOS = {
+    "gmail.com",
+    "googlemail.com",
+    "outlook.com",
+    "outlook.es",
+    "hotmail.com",
+    "hotmail.es",
+    "live.com",
+    "msn.com",
+    "yahoo.com",
+    "yahoo.es",
+    "icloud.com",
+    "me.com",
+    "proton.me",
+    "protonmail.com",
+}
+
+
+def es_dominio_correo_real(email: str) -> bool:
+    if "@" not in email:
+        return False
+    dominio = email.strip().lower().split("@")[-1]
+    if dominio in DOMINIOS_CORREO_VALIDOS:
+        return True
+    return dominio.endswith((".edu.pe", ".gob.pe", ".org.pe"))
 
 
 class UserCreate(BaseModel):
@@ -21,6 +47,15 @@ class UserCreate(BaseModel):
     phone: str | None = Field(default=None, max_length=32)
     preferred_language: str = Field(default="es", max_length=5, pattern=r"^(es|en)$")
     preferences: list[CategoriaTuristicaIca] = Field(default_factory=list)
+
+    @field_validator("email")
+    @classmethod
+    def validar_dominio_real(cls, v: EmailStr) -> EmailStr:
+        if not es_dominio_correo_real(str(v)):
+            raise ValueError(
+                "Usa un correo de un proveedor válido (Gmail, Outlook, Hotmail, Yahoo, iCloud o institucional .edu.pe / .gob.pe)."
+            )
+        return v
 
 
 class UserLogin(BaseModel):

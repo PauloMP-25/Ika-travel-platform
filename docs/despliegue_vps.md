@@ -90,7 +90,7 @@ newgrp docker
    - `GEMINI_API_KEY`: Tu clave de Google AI Studio.
    - `OPENWEATHERMAP_API_KEY`: Clave de OpenWeatherMap.
    - `WEATHERAPI_API_KEY`: Clave de WeatherAPI.
-   - `GOOGLE_CLIENT_IDS`: `575307622274-shcaqq8vgqgqitc82rjp43m3ujt7dvg8.apps.googleusercontent.com`
+   - `GOOGLE_CLIENT_IDS`: `tu_web_client_id.apps.googleusercontent.com,tu_android_client_id.apps.googleusercontent.com`
    - Guarda los cambios con `Ctrl + O`, `Enter` y sal con `Ctrl + X`.
 
 ---

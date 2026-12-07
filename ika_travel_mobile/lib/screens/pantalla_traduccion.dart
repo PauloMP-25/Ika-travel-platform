@@ -8,6 +8,7 @@ import '../config/tema.dart';
 import '../config/traducciones_scope.dart';
 import '../models/translation_model.dart';
 import '../services/translation_service.dart';
+import '../services/tts_service.dart';
 
 class PantallaTraduccion extends StatefulWidget {
   final TranslationService? translationService;
@@ -300,8 +301,40 @@ class _PantallaTraduccionState extends State<PantallaTraduccion> {
   void dispose() {
     _speech.stop();
     _speech.cancel();
+    TtsService().detener();
     _textoController.dispose();
     super.dispose();
+  }
+
+  Widget _botonVoz({
+    required String texto,
+    required String idioma,
+    required String clave,
+    String? tooltip,
+    double size = 24,
+  }) {
+    return ValueListenableBuilder<String?>(
+      valueListenable: TtsService().claveHablandoNotifier,
+      builder: (_, claveActiva, _) {
+        final activo = claveActiva == clave;
+        return IconButton(
+          tooltip: tooltip ?? (activo ? 'Detener voz' : 'Escuchar pronunciación'),
+          visualDensity: VisualDensity.compact,
+          onPressed: texto.trim().isEmpty
+              ? null
+              : () => TtsService().hablar(
+                    texto: texto,
+                    codigoIdioma: idioma,
+                    clave: clave,
+                  ),
+          icon: Icon(
+            activo ? Icons.stop_circle_rounded : Icons.volume_up_rounded,
+            color: activo ? Colors.redAccent : AppColores.turquesaOasis,
+            size: size,
+          ),
+        );
+      },
+    );
   }
 
   @override
@@ -540,6 +573,13 @@ class _PantallaTraduccionState extends State<PantallaTraduccion> {
                                     ),
                                   ),
                                 ),
+                                _botonVoz(
+                                  texto: item.spanish,
+                                  idioma: 'es',
+                                  clave: 'fb_es_${item.id}',
+                                  tooltip: 'Escuchar en español',
+                                  size: 20,
+                                ),
                                 Container(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 8,
@@ -561,13 +601,26 @@ class _PantallaTraduccionState extends State<PantallaTraduccion> {
                               ],
                             ),
                             const SizedBox(height: 6),
-                            Text(
-                              item.english,
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: colorTextoSecundario,
-                                fontStyle: FontStyle.italic,
-                              ),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    item.english,
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      color: colorTextoSecundario,
+                                      fontStyle: FontStyle.italic,
+                                    ),
+                                  ),
+                                ),
+                                _botonVoz(
+                                  texto: item.english,
+                                  idioma: 'en',
+                                  clave: 'fb_en_${item.id}',
+                                  tooltip: 'Escuchar en inglés',
+                                  size: 20,
+                                ),
+                              ],
                             ),
                             if (item.phonetic != null) ...[
                               const SizedBox(height: 4),
@@ -771,6 +824,16 @@ class _PantallaTraduccionState extends State<PantallaTraduccion> {
                             ),
                           ),
                         ),
+                      ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: _textoController,
+                        builder: (_, val, _) => _botonVoz(
+                          texto: val.text,
+                          idioma: _sourceLang,
+                          clave: 'src_$_sourceLang',
+                          tooltip: 'Escuchar texto original',
+                          size: 26,
+                        ),
+                      ),
                       IconButton(
                         tooltip: _escuchando
                             ? 'Detener dictado'
@@ -862,6 +925,14 @@ class _PantallaTraduccionState extends State<PantallaTraduccion> {
                       ),
                       const SizedBox(width: 8),
                       _insigniaOrigen(),
+                      const SizedBox(width: 4),
+                      _botonVoz(
+                        texto: _traduccionResultado,
+                        idioma: _targetLang,
+                        clave: 'dst_$_targetLang',
+                        tooltip: 'Escuchar traducción',
+                        size: 26,
+                      ),
                     ],
                   ),
                   const SizedBox(height: 10),

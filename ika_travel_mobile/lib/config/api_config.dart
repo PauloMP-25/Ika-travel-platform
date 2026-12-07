@@ -45,6 +45,9 @@ class ApiConfig {
   static String get adminEmergencyReports =>
       '$baseUrl/api/v1/emergency/admin/reports';
 
+  static String get adminAnalyticsSummary =>
+      '$baseUrl/api/v1/admin/analytics/summary';
+
   static String adminEmergencyReportDetail(String id) =>
       '$baseUrl/api/v1/emergency/admin/reports/$id';
 
@@ -102,6 +105,9 @@ class ApiConfig {
   // --- AUTH & USUARIOS ---
   static String get authLogin => '$baseUrl/api/v1/auth/login';
   static String get authRegister => '$baseUrl/api/v1/auth/register';
+  static String get authVerifyEmail => '$baseUrl/api/v1/auth/verify-email';
+  static String get authResendVerification =>
+      '$baseUrl/api/v1/auth/resend-verification';
 
   static String get authGoogle => '$baseUrl/api/v1/auth/login/google';
   static String get usersMe => '$baseUrl/api/v1/users/me';

@@ -559,6 +559,59 @@ async def _persistir_ai_recommendation(
         logger.warning('No se pudo persistir ai_recommendation para %s: %s', atractivo_nombre, exc)
 
 
+CACHE_REC_DIA_TTL_SEGUNDOS = 3600  # 1 hora
+_CACHE_REC_DIA_MEMORIA: dict[str, dict] = {}
+
+
+def _clave_cache_rec_dia(
+    *,
+    idioma: str,
+    preferencias_usuario: list[str] | None,
+    estilo: str | None,
+    presupuesto: str | None,
+    compania: str | None,
+) -> str:
+    import hashlib
+
+    prefs_norm = ",".join(sorted(p.strip().lower() for p in (preferencias_usuario or []) if p))
+    raw = f"{idioma}|{prefs_norm}|{(estilo or '').lower()}|{(presupuesto or '').lower()}|{(compania or '').lower()}"
+    digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+    return f"weather:rec_dia:{digest}"
+
+
+def _hubo_cambio_climatico_brusco(
+    clima_base: dict,
+    clima_actual: ClimaActualResponse,
+) -> tuple[bool, str | None]:
+    """Detecta cambios meteorológicos bruscos que ameritan regenerar la narrativa de Gemini
+    antes de cumplir la ventana de ahorro de tokens de 1 hora.
+    """
+    temp_base = float(clima_base.get("temperatura", clima_actual.temperatura_actual))
+    temp_actual = float(clima_actual.temperatura_actual)
+    if abs(temp_actual - temp_base) >= 5.0 or (temp_base <= 26.0 and temp_actual > 30.0):
+        return True, f"salto térmico brusco ({temp_base:.1f}°C -> {temp_actual:.1f}°C)"
+
+    ola_base = clima_base.get("altura_ola")
+    ola_actual = clima_actual.altura_ola_metros
+    if ola_actual is not None:
+        if ola_base is not None and (ola_actual - float(ola_base)) >= 0.5:
+            return True, f"subida brusca de marea/oleaje ({float(ola_base):.2f}m -> {ola_actual:.2f}m)"
+        if (ola_base is None or float(ola_base) < 1.8) and ola_actual >= 1.8:
+            return True, f"oleaje elevado detectado ({ola_actual:.2f}m)"
+
+    hum_base = float(clima_base.get("humedad", clima_actual.humedad))
+    hum_actual = float(clima_actual.humedad)
+    if abs(hum_actual - hum_base) >= 20.0:
+        return True, f"cambio brusco de humedad ({hum_base:.0f}% -> {hum_actual:.0f}%)"
+
+    viento_base = float(clima_base.get("viento", clima_actual.velocidad_viento))
+    viento_actual = float(clima_actual.velocidad_viento)
+    if abs(viento_actual - viento_base) >= 15.0:
+        return True, f"cambio brusco de viento ({viento_base:.1f} -> {viento_actual:.1f} km/h)"
+
+    return False, None
+
+
 async def recomendacion_del_dia(
     db: AsyncSession,
     preferencias_usuario: list[str] | None = None,
@@ -573,6 +626,43 @@ async def recomendacion_del_dia(
     mejor = ranking[0]
     atractivo = next(a for a in await _atractivos_activos(db) if a.id == mejor.atractivo_id)
     clima = await get_fresh_snapshot(db, ubicacion_de_atractivo(atractivo))
+
+    # --- Caché inteligente de 1 hora (ahorro de tokens y narrativa estable) ---
+    clave_cache = _clave_cache_rec_dia(
+        idioma=idioma,
+        preferencias_usuario=preferencias_usuario,
+        estilo=estilo,
+        presupuesto=presupuesto,
+        compania=compania,
+    )
+    entrada_cache = await cache_obtener_json(clave_cache) or _CACHE_REC_DIA_MEMORIA.get(clave_cache)
+    ahora_utc = datetime.now(tz=timezone.utc)
+
+    if entrada_cache and isinstance(entrada_cache, dict):
+        try:
+            cached_at_str = entrada_cache.get("cached_at")
+            cached_at = datetime.fromisoformat(cached_at_str) if cached_at_str else None
+            clima_base = entrada_cache.get("clima_base") or {}
+            mismo_atractivo = str(clima_base.get("atractivo_id")) == str(atractivo.id)
+            dentro_de_hora = (
+                cached_at is not None
+                and (ahora_utc - cached_at).total_seconds() < CACHE_REC_DIA_TTL_SEGUNDOS
+            )
+            cambio_brusco, motivo_cambio = _hubo_cambio_climatico_brusco(clima_base, clima)
+            if dentro_de_hora and mismo_atractivo and not cambio_brusco:
+                logger.info(
+                    "CACHE HIT recomendación del día (%s) — ahorro de tokens Gemini (<1h, sin cambio brusco).",
+                    atractivo.name,
+                )
+                return RecomendacionResponse(**entrada_cache["respuesta"])
+            if cambio_brusco:
+                logger.info(
+                    "Invalidando caché recomendación del día por %s en %s.",
+                    motivo_cambio,
+                    atractivo.name,
+                )
+        except Exception as exc:
+            logger.debug("No se pudo reutilizar caché de recomendación del día: %s", exc)
 
     consulta_anterior = (
         select(AIRecommendation.recommendation_text)
@@ -626,6 +716,22 @@ async def recomendacion_del_dia(
         nivel=respuesta.nivel,
         fecha=respuesta.generated_at,
     )
+
+    # Persistir caché 1h (Redis + respaldo en memoria) con snapshot climático base
+    payload_cache = {
+        "cached_at": ahora_utc.isoformat(),
+        "clima_base": {
+            "atractivo_id": str(atractivo.id),
+            "temperatura": clima.temperatura_actual,
+            "viento": clima.velocidad_viento,
+            "humedad": clima.humedad,
+            "altura_ola": clima.altura_ola_metros,
+        },
+        "respuesta": respuesta.model_dump(mode="json"),
+    }
+    _CACHE_REC_DIA_MEMORIA[clave_cache] = payload_cache
+    await cache_guardar_json(clave_cache, payload_cache, ttl_segundos=CACHE_REC_DIA_TTL_SEGUNDOS)
+
     return respuesta
 
 

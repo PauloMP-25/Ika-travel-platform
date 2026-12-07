@@ -117,6 +117,8 @@ class AgencyListItem(BaseModel):
     contact_email: str | None = None
     address: str | None = None
     business_hours: str | None = None
+    facebook_url: str | None = None
+    tiktok_url: str | None = None
     tour_count: int
 
 
@@ -130,6 +132,8 @@ class AgencyDetailResponse(BaseModel):
     contact_email: str | None = None
     address: str | None = None
     business_hours: str | None = None
+    facebook_url: str | None = None
+    tiktok_url: str | None = None
     tours: list[TourResponse]
 
 
@@ -138,12 +142,20 @@ class AgencyCreate(BaseModel):
     ruc: str = Field(pattern=r"^\d{11}$", description="RUC peruano de 11 dígitos")
     contact_phone: str | None = Field(default=None, max_length=30)
     contact_email: EmailStr | None = None
+    address: str | None = Field(default=None, max_length=250)
+    business_hours: str | None = Field(default=None, max_length=100)
+    facebook_url: str | None = Field(default=None, max_length=300)
+    tiktok_url: str | None = Field(default=None, max_length=300)
 
 
 class AgencyUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=200)
     contact_phone: str | None = Field(default=None, max_length=30)
     contact_email: EmailStr | None = None
+    address: str | None = Field(default=None, max_length=250)
+    business_hours: str | None = Field(default=None, max_length=100)
+    facebook_url: str | None = Field(default=None, max_length=300)
+    tiktok_url: str | None = Field(default=None, max_length=300)
 
 
 class AgencyValidationRequest(BaseModel):
@@ -163,6 +175,10 @@ class AgencyAdminResponse(BaseModel):
     validated_at: datetime | None
     contact_phone: str | None
     contact_email: str | None
+    address: str | None = None
+    business_hours: str | None = None
+    facebook_url: str | None = None
+    tiktok_url: str | None = None
     created_at: datetime
 
 

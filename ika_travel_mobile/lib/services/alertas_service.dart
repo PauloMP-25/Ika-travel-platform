@@ -1,4 +1,5 @@
 import '../widgets/notificacion_flotante_alerta.dart';
+import 'notificaciones_nativas_service.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -480,6 +481,7 @@ class AlertasService {
         debugPrint(
           '[AlertasService] 🚨 Disparando notificación flotante para ${alerta.titulo} en ${alerta.destino}',
         );
+        NotificacionesNativasService().mostrarAlertaHeadsUp(alerta);
         WidgetsBinding.instance.addPostFrameCallback((_) {
           NotificacionFlotanteAlerta.mostrar(alerta: alerta);
         });
@@ -531,6 +533,7 @@ class AlertasService {
 
     // Agregar temporalmente al notifier para que el detalle la reconozca
     alertasNotifier.value = [alertaPrueba, ...alertasNotifier.value];
+    NotificacionesNativasService().mostrarAlertaHeadsUp(alertaPrueba);
     NotificacionFlotanteAlerta.mostrar(alerta: alertaPrueba);
   }
 
