@@ -55,6 +55,8 @@ async def generar_recomendacion_enriquecida(
     altura_ola: float | None = None,
     narrativa_previa: str | None = None,
     atractivos_alternativos: list[str] | None = None,
+    pronostico_manana: dict | None = None,
+    seguridad_horaria: dict | None = None,
 ) -> RecomendacionEnriquecida:
     """Genera la recomendación enriquecida utilizando Gemini (XML estructurado) o Fallback determinista."""
     motor = _obtener_motor_gemini()
@@ -85,6 +87,8 @@ async def generar_recomendacion_enriquecida(
         altura_ola=altura_ola,
         narrativa_previa=narrativa_previa,
         atractivos_alternativos=atractivos_alternativos,
+        pronostico_manana=pronostico_manana,
+        seguridad_horaria=seguridad_horaria,
     )
 
     respuesta_gemini = await motor.generar_recomendacion_estructurada(prompt_xml, idioma=idioma)
@@ -148,6 +152,8 @@ async def redactar_con_gemini(
     altura_ola: float | None = None,
     narrativa_previa: str | None = None,
     atractivos_alternativos: list[str] | None = None,
+    pronostico_manana: dict | None = None,
+    seguridad_horaria: dict | None = None,
 ) -> tuple[str | None, list[str]]:
     """Devuelve texto narrativo y lista de consejos/precauciones estructurados por Gemini."""
     enriquecida = await generar_recomendacion_enriquecida(
@@ -173,6 +179,8 @@ async def redactar_con_gemini(
         altura_ola=altura_ola,
         narrativa_previa=narrativa_previa,
         atractivos_alternativos=atractivos_alternativos,
+        pronostico_manana=pronostico_manana,
+        seguridad_horaria=seguridad_horaria,
     )
     if enriquecida.source == "gemini":
         texto = f"{enriquecida.summary} {enriquecida.climate_justification}"

@@ -105,10 +105,55 @@ class WeatherRecommendationFacade:
             afinidad_preferencia=afinidad_estrategia,
         )
 
-        # 5. Directiva personalizada para Gemini AI
+        # 5. Directiva personalizada para Gemini AI según preferencias y estrategia
         directiva_ia = estrategia.directiva_personalizada_ia(estilo, presupuesto, compania)
 
-        # 6. Redacción enriquecida con Gemini AI
+        # 6. Evaluación de seguridad temporal (noche / madrugada / horarios DIRCETUR)
+        #    Se evalúa ANTES de enviar el prompt a Gemini para que la IA reciba el
+        #    contexto horario y el pronóstico del día siguiente en una sola llamada.
+        from zoneinfo import ZoneInfo
+
+        hora_ica = datetime.now(ZoneInfo("America/Lima")).strftime("%H:%M")
+        eval_seg = evaluar_seguridad_temporal(
+            slugs_categorias=slugs_categorias,
+            nombre_atractivo=atractivo.name,
+            horas_pronostico=horas_pronostico or [],
+        )
+        seguridad_horaria_ctx = {
+            "hora_actual_ica": hora_ica,
+            "es_planificacion_manana": eval_seg.es_planificacion_manana,
+            "hora_sugerida": eval_seg.hora_sugerida,
+            "justificacion_seguridad": eval_seg.justificacion_seguridad,
+            "justificacion_climatica_manana": eval_seg.justificacion_climatica_manana,
+            "normativa_oficial": eval_seg.normativa_oficial,
+            "restricciones_actividad": atractivo.official_recommendation or "",
+        }
+
+        pronostico_manana_ctx = None
+        if horas_pronostico:
+            temps = [getattr(h, "temperatura", None) for h in horas_pronostico if getattr(h, "temperatura", None) is not None]
+            vientos = [getattr(h, "velocidad_viento", None) for h in horas_pronostico if getattr(h, "velocidad_viento", None) is not None]
+            if temps:
+                pronostico_manana_ctx = {
+                    "temp_min": min(temps),
+                    "temp_max": max(temps),
+                    "viento_max": max(vientos) if vientos else None,
+                    "condicion": getattr(horas_pronostico[0], "descripcion", clima.descripcion_clima),
+                }
+
+        # 7. Normalización de idioma del usuario (es, en, ja, zh)
+        idioma_norm = (idioma or "es").strip().lower()
+        if idioma_norm in ("jp", "jpn", "ja"):
+            idioma_final = "ja"
+        elif idioma_norm in ("zh", "zh-cn", "zh-tw", "cn"):
+            idioma_final = "zh"
+        elif idioma_norm.startswith("en"):
+            idioma_final = "en"
+        else:
+            idioma_final = "es"
+
+        # 8. ÚLTIMO PASO: Redacción estructurada con Gemini AI (incluye clima exacto,
+        #    preferencias de categoría, seguridad horaria, pronóstico de mañana e idioma)
         texto, consejos_gemini = await redactar_con_gemini(
             nombre_atractivo=atractivo.name,
             resultado=resultado_evaluado,
@@ -123,7 +168,7 @@ class WeatherRecommendationFacade:
             presupuesto=presupuesto,
             compania=compania,
             directiva_estrategia=directiva_ia,
-            idioma=idioma,
+            idioma=idioma_final,
             presion_hpa=clima.presion_atmosferica,
             precipitacion_mm=clima.precipitacion_mm,
             temperatura_arena=clima.temperatura_suelo_arena,
@@ -132,26 +177,11 @@ class WeatherRecommendationFacade:
             horas_sol=clima.horas_sol_directo,
             altura_ola=clima.altura_ola_metros,
             narrativa_previa=narrativa_previa,
+            pronostico_manana=pronostico_manana_ctx,
+            seguridad_horaria=seguridad_horaria_ctx,
         )
 
-        # 7. Evaluación de seguridad temporal (noche / madrugada / horarios DIRCETUR)
-        eval_seg = evaluar_seguridad_temporal(
-            slugs_categorias=slugs_categorias,
-            nombre_atractivo=atractivo.name,
-            horas_pronostico=horas_pronostico or [],
-        )
-
-        texto_base = texto or resultado_evaluado.texto
-        if eval_seg.es_planificacion_manana:
-            prefijo = (
-                f"🌅 [Planificación para Mañana]\n"
-                f"• Hora sugerida de salida / visita: {eval_seg.hora_sugerida}\n"
-                f"• Motivo de seguridad: {eval_seg.justificacion_seguridad}\n"
-                f"• Pronóstico proyectado: {eval_seg.justificacion_climatica_manana}\n\n"
-            )
-            texto_recomendacion = prefijo + texto_base
-        else:
-            texto_recomendacion = texto_base
+        texto_recomendacion = texto or resultado_evaluado.texto
 
         fecha_generacion = datetime.now(tz=timezone.utc)
         return RecomendacionResponse(

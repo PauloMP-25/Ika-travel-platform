@@ -180,6 +180,8 @@ async def search_agencies(
             business_hours=getattr(a, "business_hours", "Lunes a Domingo: 08:00 - 18:00") or "Lunes a Domingo: 08:00 - 18:00",
             facebook_url=getattr(a, "facebook_url", None),
             tiktok_url=getattr(a, "tiktok_url", None),
+            latitude=getattr(a, "latitude", None),
+            longitude=getattr(a, "longitude", None),
             tour_count=total,
         )
         for a, total in filas
@@ -205,6 +207,8 @@ async def get_agency_detail(db: AsyncSession, agency_id: UUID) -> AgencyDetailRe
         business_hours=getattr(agencia, "business_hours", "Lunes a Domingo: 08:00 - 18:00") or "Lunes a Domingo: 08:00 - 18:00",
         facebook_url=getattr(agencia, "facebook_url", None),
         tiktok_url=getattr(agencia, "tiktok_url", None),
+        latitude=getattr(agencia, "latitude", None),
+        longitude=getattr(agencia, "longitude", None),
         tours=[_a_tour_response(t, agencia, t.attraction) for t in tours],
     )
 
@@ -309,6 +313,8 @@ async def create_agency(db: AsyncSession, data: AgencyCreate) -> Agency:
         business_hours=data.business_hours,
         facebook_url=data.facebook_url,
         tiktok_url=data.tiktok_url,
+        latitude=data.latitude,
+        longitude=data.longitude,
         is_validated=False,
     )
     db.add(agencia)

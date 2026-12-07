@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../config/api_config.dart';
+import '../config/idioma_manager.dart';
 import 'gemini_service.dart';
 import 'persistencia_service.dart';
 
@@ -176,11 +177,14 @@ class WeatherService {
           final guardadoEn = DateTime.tryParse(
             cache['cached_at']?.toString() ?? '',
           );
+          final idiomaGuardado = cache['idioma']?.toString() ?? 'es';
+          final idiomaActual = idiomaActivo.value.languageCode;
           final recGuardada = cache['recomendacion'] as Map<String, dynamic>?;
           final climaBase = cache['clima_base'] as Map<String, dynamic>?;
 
           if (guardadoEn != null &&
               recGuardada != null &&
+              idiomaGuardado == idiomaActual &&
               DateTime.now().difference(guardadoEn).inSeconds <
                   _ttlCacheSegundos) {
             climaActualCheck = await obtenerClimaActual(
@@ -207,11 +211,14 @@ class WeatherService {
     try {
       final user = AuthService().usuarioActual;
       final prefs = PreferenciasService();
-      final queryParams = <String, String>{};
+      final idiomaActual = idiomaActivo.value.languageCode;
+      final queryParams = <String, dynamic>{
+        'idioma': idiomaActual,
+      };
 
       final intereses = prefs.clavesDePerfil;
       if (intereses.isNotEmpty) {
-        queryParams['preferencias'] = intereses.first;
+        queryParams['preferencias'] = intereses;
       }
       if (prefs.estilo.isNotEmpty) {
         queryParams['estilo'] = prefs.estilo;
@@ -224,7 +231,7 @@ class WeatherService {
       }
 
       final uri = Uri.parse(ApiConfig.recommendationOfDay).replace(
-        queryParameters: queryParams.isNotEmpty ? queryParams : null,
+        queryParameters: queryParams,
       );
 
       final headers = Map<String, String>.from(ApiConfig.defaultHeaders);
@@ -271,6 +278,7 @@ class WeatherService {
         _claveCacheRecDia,
         {
           'cached_at': DateTime.now().toIso8601String(),
+          'idioma': idiomaActivo.value.languageCode,
           'clima_base': climaParaGuardar,
           'recomendacion': resultado,
         },
@@ -309,11 +317,13 @@ class WeatherService {
     try {
       final user = AuthService().usuarioActual;
       final prefs = PreferenciasService();
-      final queryParams = <String, String>{};
+      final queryParams = <String, dynamic>{
+        'idioma': idiomaActivo.value.languageCode,
+      };
 
       final intereses = prefs.clavesDePerfil;
       if (intereses.isNotEmpty) {
-        queryParams['preferencias'] = intereses.first;
+        queryParams['preferencias'] = intereses;
       }
       if (prefs.estilo.isNotEmpty) {
         queryParams['estilo'] = prefs.estilo;
@@ -326,7 +336,7 @@ class WeatherService {
       }
 
       final uri = Uri.parse('${ApiConfig.recommendations}/$atractivoId').replace(
-        queryParameters: queryParams.isNotEmpty ? queryParams : null,
+        queryParameters: queryParams,
       );
 
       final headers = Map<String, String>.from(ApiConfig.defaultHeaders);

@@ -37,12 +37,21 @@ def generar_prompt_recomendacion_turistica(
     ventana_pico_uv: str | None = None,
     horas_sol: float | None = None,
     altura_ola: float | None = None,
-    # Memoria continua y pronóstico del día siguiente
+    # Memoria continua, seguridad horaria y pronóstico del día siguiente
     narrativa_previa: str | None = None,
     pronostico_manana: dict | None = None,
+    seguridad_horaria: dict | None = None,
 ) -> str:
-    """Construye el prompt formal en XML delimitando contexto, condiciones e instrucciones."""
-    idioma_nombre = "inglés" if idioma == "en" else "español"
+    """Construye el prompt formal en XML delimitando contexto, condiciones, seguridad horaria e idioma."""
+    idioma_norm = (idioma or "es").strip().lower()
+    if idioma_norm in ("ja", "jp", "jpn"):
+        idioma_nombre = "japonés (日本語)"
+    elif idioma_norm in ("zh", "zh-cn", "zh-tw", "cn"):
+        idioma_nombre = "chino mandarín (中文)"
+    elif idioma_norm.startswith("en"):
+        idioma_nombre = "inglés (English)"
+    else:
+        idioma_nombre = "español"
     alertas_str = ", ".join(alertas_activas) if alertas_activas else "Ninguna alerta activa"
     intereses_str = ", ".join(intereses_turista) if intereses_turista else "Turismo general"
     consejos_str = ", ".join(consejos_base) if consejos_base else "Ninguno específico"
@@ -126,17 +135,40 @@ Genera la recomendación estructurada para el turista en {idioma_nombre}:
 </pronostico_manana>
 """
 
+    bloque_seguridad_horaria = ""
+    if seguridad_horaria:
+        hora_ica = seguridad_horaria.get("hora_actual_ica") or "Hora local de Ica"
+        es_manana = seguridad_horaria.get("es_planificacion_manana", False)
+        hora_sug = seguridad_horaria.get("hora_sugerida") or "Horario regular de apertura"
+        just_seg = seguridad_horaria.get("justificacion_seguridad") or ""
+        just_clima_m = seguridad_horaria.get("justificacion_climatica_manana") or ""
+        normativa = seguridad_horaria.get("normativa_oficial") or "DIRCETUR Ica"
+        restricciones = seguridad_horaria.get("restricciones_actividad") or "Sin restricciones adicionales"
+        bloque_seguridad_horaria = f"""
+<seguridad_horaria_oficial>
+- Hora actual en Ica (America/Lima): {hora_ica}
+- Modo planificación para mañana (es noche o fuera de horario): {"SÍ" if es_manana else "NO"}
+- Hora sugerida de salida / visita: {hora_sug}
+- Normativa oficial aplicable: {normativa}
+- Restricciones y recomendación oficial de la actividad elegida: {restricciones}
+- Motivo de seguridad horaria: {just_seg}
+- Proyección climática mañana (si aplica): {just_clima_m}
+</seguridad_horaria_oficial>
+"""
+
     return f"""<rol>Asistente Oficial Inteligente de DIRCETUR Ica, Perú</rol>
 <contexto>
 Eres el recomendador turístico oficial para la región Ica (balnearios, oasis, desierto, reservas y valles vitivinícolas).
-Tu única función es redactar la narrativa turística oficial en {idioma_nombre}, basándote estrictamente en los datos meteorológicos y cálculos ya procesados por el sistema.
+Tu única función es redactar la narrativa turística oficial EXCLUSIVAMENTE en {idioma_nombre}, basándote estrictamente en los datos meteorológicos, preferencias de categorías del turista, seguridad horaria y cálculos ya procesados por el sistema.
 </contexto>
 <reglas_estrictas_fidelidad_datos>
-1. FIDELIDAD NUMÉRICA ABSOLUTA: Usa ÚNICAMENTE los valores exactos provistos en <condiciones_meteorologicas>. Por ejemplo, si la temperatura es {temperatura:.1f} °C, está PROHIBIDO mencionar otra cifra diferente.
-2. CLIMA DE MAÑANA: Solo puedes mencionar el clima del día siguiente si existe el bloque <pronostico_manana>, citando exclusivamente sus cifras exactas. Si no existe <pronostico_manana>, NO inventes ni especules sobre el clima de mañana.
-3. CERO ALUCINACIONES: No inventes alertas, horarios ni cifras estadísticas que no figuren en este prompt.
+1. IDIOMA OBLIGATORIO: Todos los campos del JSON (summary, climate_justification, clothing, precautions) deben escribirse 100% en {idioma_nombre}.
+2. FIDELIDAD NUMÉRICA ABSOLUTA: Usa ÚNICAMENTE los valores exactos provistos en <condiciones_meteorologicas>. Por ejemplo, si la temperatura es {temperatura:.1f} °C, está PROHIBIDO mencionar otra cifra diferente.
+3. PREFERENCIAS DEL USUARIO: Personaliza el enfoque destacando explícitamente las categorías preferidas por el turista ({intereses_str}) y su estilo/presupuesto/compañía ({estilo or 'General'}, {presupuesto or 'Estándar'}, {compania or 'Libre'}).
+4. SEGURIDAD HORARIA Y CLIMA DE MAÑANA: Respeta estrictamente <seguridad_horaria_oficial> (si indica planificación para mañana, orienta la visita a la hora sugerida). Solo menciona el clima de mañana usando las cifras exactas de <pronostico_manana> o <seguridad_horaria_oficial>; si no existen, NO inventes el clima de mañana.
+5. CERO ALUCINACIONES: No inventes alertas, horarios ni cifras estadísticas que no figuren en este prompt.
 </reglas_estrictas_fidelidad_datos>
-{bloque_narrativa_previa}{bloque_manana}
+{bloque_narrativa_previa}{bloque_seguridad_horaria}{bloque_manana}
 <datos_atractivo>
 - Atractivo principal: {nombre_atractivo}
 - Categoría oficial PERTUR: {categoria_pertur}

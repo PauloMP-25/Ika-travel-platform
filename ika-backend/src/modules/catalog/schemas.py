@@ -119,6 +119,8 @@ class AgencyListItem(BaseModel):
     business_hours: str | None = None
     facebook_url: str | None = None
     tiktok_url: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
     tour_count: int
 
 
@@ -134,6 +136,8 @@ class AgencyDetailResponse(BaseModel):
     business_hours: str | None = None
     facebook_url: str | None = None
     tiktok_url: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
     tours: list[TourResponse]
 
 
@@ -146,6 +150,8 @@ class AgencyCreate(BaseModel):
     business_hours: str | None = Field(default=None, max_length=100)
     facebook_url: str | None = Field(default=None, max_length=300)
     tiktok_url: str | None = Field(default=None, max_length=300)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
 
 
 class AgencyUpdate(BaseModel):
@@ -156,6 +162,8 @@ class AgencyUpdate(BaseModel):
     business_hours: str | None = Field(default=None, max_length=100)
     facebook_url: str | None = Field(default=None, max_length=300)
     tiktok_url: str | None = Field(default=None, max_length=300)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
 
 
 class AgencyValidationRequest(BaseModel):
@@ -179,6 +187,8 @@ class AgencyAdminResponse(BaseModel):
     business_hours: str | None = None
     facebook_url: str | None = None
     tiktok_url: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
     created_at: datetime
 
 

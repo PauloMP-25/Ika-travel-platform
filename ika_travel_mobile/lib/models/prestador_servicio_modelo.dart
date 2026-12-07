@@ -28,8 +28,8 @@ class TourPrestadorModel {
       id: json['id']?.toString() ?? '',
       name: json['name']?.toString() ?? 'Tour sin nombre',
       description: json['description']?.toString() ?? '',
-      price: (json['price'] as num?)?.toDouble() ?? 0.0,
-      durationHours: (json['duration_hours'] as num?)?.toInt() ?? 1,
+      price: double.tryParse(json['price']?.toString() ?? '') ?? 0.0,
+      durationHours: int.tryParse(json['duration_hours']?.toString() ?? '') ?? 1,
       agencyId: json['agency_id']?.toString() ?? '',
       agencyName: json['agency_name']?.toString() ?? '',
       attractionName: json['attraction_name']?.toString(),
@@ -60,6 +60,10 @@ class PrestadorServicioModel {
   final String? contactEmail;
   final String? address;
   final String? businessHours;
+  final String? facebookUrl;
+  final String? tiktokUrl;
+  final double? latitude;
+  final double? longitude;
   final int tourCount;
   final List<TourPrestadorModel> tours;
 
@@ -73,6 +77,10 @@ class PrestadorServicioModel {
     this.contactEmail,
     this.address,
     this.businessHours,
+    this.facebookUrl,
+    this.tiktokUrl,
+    this.latitude,
+    this.longitude,
     this.tourCount = 0,
     this.tours = const [],
   });
@@ -95,6 +103,10 @@ class PrestadorServicioModel {
       contactEmail: json['contact_email']?.toString(),
       address: json['address']?.toString(),
       businessHours: json['business_hours']?.toString(),
+      facebookUrl: json['facebook_url']?.toString(),
+      tiktokUrl: json['tiktok_url']?.toString(),
+      latitude: double.tryParse(json['latitude']?.toString() ?? ''),
+      longitude: double.tryParse(json['longitude']?.toString() ?? ''),
       tourCount: (json['tour_count'] as num?)?.toInt() ?? toursList.length,
       tours: toursList,
     );
@@ -111,6 +123,10 @@ class PrestadorServicioModel {
       'contact_email': contactEmail,
       'address': address,
       'business_hours': businessHours,
+      'facebook_url': facebookUrl,
+      'tiktok_url': tiktokUrl,
+      'latitude': latitude,
+      'longitude': longitude,
       'tour_count': tourCount,
       'tours': tours.map((t) => t.toJson()).toList(),
     };
