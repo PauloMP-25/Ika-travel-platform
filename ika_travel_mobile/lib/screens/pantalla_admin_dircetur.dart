@@ -314,6 +314,12 @@ class _PantallaAdminDirceturState extends State<PantallaAdminDircetur> {
     final hoursCtrl = TextEditingController(
       text: item?['business_hours'] ?? '',
     );
+    final facebookCtrl = TextEditingController(
+      text: item?['facebook_url'] ?? '',
+    );
+    final tiktokCtrl = TextEditingController(
+      text: item?['tiktok_url'] ?? '',
+    );
     String? errorLocal;
 
     showModalBottomSheet(
@@ -414,6 +420,26 @@ class _PantallaAdminDirceturState extends State<PantallaAdminDircetur> {
                       border: OutlineInputBorder(),
                     ),
                   ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: facebookCtrl,
+                    keyboardType: TextInputType.url,
+                    decoration: const InputDecoration(
+                      labelText: 'Enlace de Facebook (opcional)',
+                      hintText: 'https://www.facebook.com/...',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: tiktokCtrl,
+                    keyboardType: TextInputType.url,
+                    decoration: const InputDecoration(
+                      labelText: 'Enlace de TikTok (opcional)',
+                      hintText: 'https://www.tiktok.com/@...',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
                   if (errorLocal != null) ...[
                     const SizedBox(height: 10),
                     Text(
@@ -463,6 +489,10 @@ class _PantallaAdminDirceturState extends State<PantallaAdminDircetur> {
                             'address': addressCtrl.text.trim(),
                           if (hoursCtrl.text.trim().isNotEmpty)
                             'business_hours': hoursCtrl.text.trim(),
+                          if (facebookCtrl.text.trim().isNotEmpty)
+                            'facebook_url': facebookCtrl.text.trim(),
+                          if (tiktokCtrl.text.trim().isNotEmpty)
+                            'tiktok_url': tiktokCtrl.text.trim(),
                         };
 
                         final regNum = regCtrl.text.trim();
