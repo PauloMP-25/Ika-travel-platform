@@ -14,5 +14,5 @@ class RecomendacionEnriquecida(BaseModel):
     clothing: list[str] = Field(description="Lista de 2 a 4 prendas sugeridas")
     precautions: list[str] = Field(description="Lista de 1 a 4 precauciones para el clima")
     suitability_score: float = Field(ge=0.0, le=1.0, description="Puntaje de idoneidad calculado por el sistema")
-    language: Literal["es", "en"] = Field(default="es", description="Idioma de la narrativa")
+    language: Literal["es", "en", "ja", "zh"] = Field(default="es", description="Idioma de la narrativa (es, en, ja, zh)")
     source: Literal["gemini", "fallback"] = Field(default="gemini", description="Origen de la recomendación")

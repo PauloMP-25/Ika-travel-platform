@@ -121,6 +121,7 @@ async def recomendacion_del_dia(
     estilo: str | None = Query(None, description="Estilo de viaje: Tranquilo, Aventurero, Equilibrado"),
     presupuesto: str | None = Query(None, description="Presupuesto: Económico, Medio, Premium"),
     compania: str | None = Query(None, description="Compañía: Solo, Pareja, Familia, Amigos"),
+    idioma: str | None = Query(None, description="Idioma de salida: es, en, ja, zh"),
     usuario_opcional: User | None = Depends(obtener_usuario_opcional),
     db: AsyncSession = Depends(obtener_bd),
 ) -> RecomendacionResponse | None:
@@ -130,14 +131,14 @@ async def recomendacion_del_dia(
         for p in usuario_opcional.preferences:
             if p not in prefs_finales:
                 prefs_finales.append(p)
-    idioma = usuario_opcional.preferred_language if usuario_opcional else "es"
+    idioma_final = idioma or (usuario_opcional.preferred_language if usuario_opcional else "es")
     return await service.recomendacion_del_dia(
         db,
         preferencias_usuario=prefs_finales or None,
         estilo=estilo,
         presupuesto=presupuesto,
         compania=compania,
-        idioma=idioma,
+        idioma=idioma_final,
     )
 
 

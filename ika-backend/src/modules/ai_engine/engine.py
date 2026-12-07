@@ -71,7 +71,15 @@ class MotorGeminiClima:
             )
 
             rec = RecomendacionEnriquecida.model_validate_json(resp.text)
-            rec.language = "en" if idioma == "en" else "es"
+            idioma_norm = idioma.strip().lower()
+            if idioma_norm in ("jp", "jpn", "ja"):
+                rec.language = "ja"
+            elif idioma_norm in ("zh", "zh-cn", "zh-tw", "cn"):
+                rec.language = "zh"
+            elif idioma_norm.startswith("en"):
+                rec.language = "en"
+            else:
+                rec.language = "es"
             rec.source = "gemini"
             return rec
 
