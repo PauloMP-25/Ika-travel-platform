@@ -60,20 +60,81 @@ class DirceturAdminService {
     return [];
   }
 
-  Future<bool> crearAgencia(Map<String, dynamic> data) async {
+  Future<String?> crearAgencia(
+    Map<String, dynamic> data, {
+    String? dirceturRegistryNumber,
+  }) async {
     final resp = await http.post(
       Uri.parse(ApiConfig.adminAgencies),
       headers: ApiConfig.adminHeaders,
       body: jsonEncode(data),
     );
-    return resp.statusCode == 201;
+    if (resp.statusCode != 201) {
+      try {
+        final body = jsonDecode(utf8.decode(resp.bodyBytes));
+        return body['detail']?.toString() ??
+            'Error HTTP ${resp.statusCode} al crear agencia';
+      } catch (_) {
+        return 'Error HTTP ${resp.statusCode} al crear agencia';
+      }
+    }
+
+    // Si el fiscalizador ingresó un N° de registro DIRCETUR, validar de inmediato (RN-01).
+    if (dirceturRegistryNumber != null &&
+        dirceturRegistryNumber.trim().isNotEmpty) {
+      try {
+        final created = jsonDecode(utf8.decode(resp.bodyBytes));
+        final agencyId = created['id']?.toString();
+        if (agencyId != null && agencyId.isNotEmpty) {
+          await validarAgencia(agencyId, dirceturRegistryNumber.trim());
+        }
+      } catch (e) {
+        debugPrint('[DirceturAdmin] Agencia creada pero falló validación: $e');
+      }
+    }
+    return null; // null = éxito
   }
 
-  Future<bool> actualizarAgencia(String id, Map<String, dynamic> data) async {
+  Future<String?> actualizarAgencia(
+    String id,
+    Map<String, dynamic> data, {
+    String? dirceturRegistryNumber,
+  }) async {
     final resp = await http.put(
       Uri.parse('${ApiConfig.baseUrl}/api/v1/catalog/admin/agencies/$id'),
       headers: ApiConfig.adminHeaders,
       body: jsonEncode(data),
+    );
+    if (resp.statusCode != 200) {
+      try {
+        final body = jsonDecode(utf8.decode(resp.bodyBytes));
+        return body['detail']?.toString() ??
+            'Error HTTP ${resp.statusCode} al actualizar agencia';
+      } catch (_) {
+        return 'Error HTTP ${resp.statusCode} al actualizar agencia';
+      }
+    }
+
+    if (dirceturRegistryNumber != null &&
+        dirceturRegistryNumber.trim().isNotEmpty) {
+      await validarAgencia(id, dirceturRegistryNumber.trim());
+    }
+    return null; // null = éxito
+  }
+
+  Future<bool> validarAgencia(String id, String registryNumber) async {
+    final resp = await http.post(
+      Uri.parse(ApiConfig.adminValidateAgency(id)),
+      headers: ApiConfig.adminHeaders,
+      body: jsonEncode({'dircetur_registry_number': registryNumber}),
+    );
+    return resp.statusCode == 200;
+  }
+
+  Future<bool> revocarAgencia(String id) async {
+    final resp = await http.post(
+      Uri.parse(ApiConfig.adminRevokeAgency(id)),
+      headers: ApiConfig.adminHeaders,
     );
     return resp.statusCode == 200;
   }

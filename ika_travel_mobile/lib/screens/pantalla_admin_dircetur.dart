@@ -215,9 +215,23 @@ class _PantallaAdminDirceturState extends State<PantallaAdminDircetur>
   // ==========================================
   Future<void> _guardarAgencia({Map<String, dynamic>? item}) async {
     final nameCtrl = TextEditingController(text: item?['name'] ?? '');
+    final rucCtrl = TextEditingController(text: item?['ruc'] ?? '');
     final regCtrl = TextEditingController(
       text: item?['dircetur_registry_number'] ?? '',
     );
+    final phoneCtrl = TextEditingController(
+      text: item?['contact_phone'] ?? '',
+    );
+    final emailCtrl = TextEditingController(
+      text: item?['contact_email'] ?? '',
+    );
+    final addressCtrl = TextEditingController(
+      text: item?['address'] ?? '',
+    );
+    final hoursCtrl = TextEditingController(
+      text: item?['business_hours'] ?? '',
+    );
+    String? errorLocal;
 
     showModalBottomSheet(
       context: context,
@@ -226,101 +240,181 @@ class _PantallaAdminDirceturState extends State<PantallaAdminDircetur>
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) => SafeArea(
-        top: false,
-        child: Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.of(ctx).viewInsets.bottom,
-            left: 20,
-            right: 20,
-            top: 20,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-              Text(
-                item == null ? 'Nueva Agencia' : 'Editar Agencia',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: TemaApp.texto(ctx),
-                ),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Nombre *',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: regCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'N° Registro DIRCETUR',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColores.naranjaBoton,
-                    foregroundColor: Colors.white,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => SafeArea(
+          top: false,
+          child: Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.of(ctx).viewInsets.bottom,
+              left: 20,
+              right: 20,
+              top: 20,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    item == null ? 'Nueva Agencia DIRCETUR' : 'Editar Agencia',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: TemaApp.texto(ctx),
+                    ),
                   ),
-                  onPressed: () async {
-                    if (nameCtrl.text.isEmpty) return;
-
-                    final data = {
-                      'name': nameCtrl.text,
-                      'dircetur_registry_number': regCtrl.text.isEmpty
-                          ? null
-                          : regCtrl.text,
-                    };
-
-                    bool exito;
-                    if (item == null) {
-                      exito = await _adminService.crearAgencia(data);
-                    } else {
-                      exito = await _adminService.actualizarAgencia(
-                        item['id'].toString(),
-                        data,
-                      );
-                    }
-
-                    if (ctx.mounted) {
-                      Navigator.pop(ctx);
-                      if (exito) {
-                        _cargarTodo();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Agencia guardada en el servidor'),
-                            backgroundColor: Colors.green,
-                          ),
-                        );
-                      } else {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Error: El backend rechazó la petición',
-                            ),
-                            backgroundColor: Colors.red,
-                          ),
-                        );
-                      }
-                    }
-                  },
-                  child: Text(
-                    item == null ? 'Guardar Agencia' : 'Guardar Cambios',
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Razón Social / Nombre *',
+                      border: OutlineInputBorder(),
+                    ),
                   ),
-                ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: rucCtrl,
+                    enabled: item == null,
+                    keyboardType: TextInputType.number,
+                    maxLength: 11,
+                    decoration: const InputDecoration(
+                      labelText: 'RUC (11 dígitos) *',
+                      hintText: 'Ej. 20600883446',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: regCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'N° Registro DIRCETUR (valida automáticamente)',
+                      hintText: 'Ej. DIR-ICA-0350',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: phoneCtrl,
+                    keyboardType: TextInputType.phone,
+                    decoration: const InputDecoration(
+                      labelText: 'Teléfono / WhatsApp',
+                      hintText: 'Ej. +51 956 000 000',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: emailCtrl,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: const InputDecoration(
+                      labelText: 'Correo electrónico',
+                      hintText: 'Ej. contacto@agencia.pe',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: addressCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Dirección física',
+                      hintText: 'Ej. Av. Municipalidad 230, Ica',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: hoursCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Horario de atención',
+                      hintText: 'Ej. Lunes a Domingo: 08:00 - 18:00',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  if (errorLocal != null) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      errorLocal!,
+                      style: const TextStyle(color: Colors.red, fontSize: 13),
+                    ),
+                  ],
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 50,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColores.naranjaBoton,
+                        foregroundColor: Colors.white,
+                      ),
+                      onPressed: () async {
+                        final nombre = nameCtrl.text.trim();
+                        final ruc = rucCtrl.text.trim();
+                        if (nombre.length < 2) {
+                          setModalState(() => errorLocal =
+                              'Ingresa un nombre válido (mínimo 2 caracteres).');
+                          return;
+                        }
+                        if (item == null &&
+                            !RegExp(r'^\d{11}$').hasMatch(ruc)) {
+                          setModalState(() => errorLocal =
+                              'El RUC debe tener exactamente 11 dígitos numéricos.');
+                          return;
+                        }
+                        setModalState(() => errorLocal = null);
+
+                        final data = <String, dynamic>{
+                          'name': nombre,
+                          if (item == null) 'ruc': ruc,
+                          if (phoneCtrl.text.trim().isNotEmpty)
+                            'contact_phone': phoneCtrl.text.trim(),
+                          if (emailCtrl.text.trim().isNotEmpty)
+                            'contact_email': emailCtrl.text.trim(),
+                          if (addressCtrl.text.trim().isNotEmpty)
+                            'address': addressCtrl.text.trim(),
+                          if (hoursCtrl.text.trim().isNotEmpty)
+                            'business_hours': hoursCtrl.text.trim(),
+                        };
+
+                        final regNum = regCtrl.text.trim();
+                        final String? errorMsg;
+                        if (item == null) {
+                          errorMsg = await _adminService.crearAgencia(
+                            data,
+                            dirceturRegistryNumber:
+                                regNum.isEmpty ? null : regNum,
+                          );
+                        } else {
+                          errorMsg = await _adminService.actualizarAgencia(
+                            item['id'].toString(),
+                            data,
+                            dirceturRegistryNumber:
+                                regNum.isEmpty ? null : regNum,
+                          );
+                        }
+
+                        if (ctx.mounted) {
+                          if (errorMsg == null) {
+                            Navigator.pop(ctx);
+                            _cargarTodo();
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content:
+                                    Text('Agencia guardada correctamente'),
+                                backgroundColor: Colors.green,
+                              ),
+                            );
+                          } else {
+                            setModalState(() => errorLocal = errorMsg);
+                          }
+                        }
+                      },
+                      child: Text(
+                        item == null ? 'Guardar Agencia' : 'Guardar Cambios',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                ],
               ),
-              const SizedBox(height: 20),
-              ],
             ),
           ),
         ),

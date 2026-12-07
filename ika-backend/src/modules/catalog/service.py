@@ -301,6 +301,8 @@ async def create_agency(db: AsyncSession, data: AgencyCreate) -> Agency:
         ruc=data.ruc,
         contact_phone=data.contact_phone,
         contact_email=str(data.contact_email) if data.contact_email else None,
+        address=data.address,
+        business_hours=data.business_hours,
         is_validated=False,
     )
     db.add(agencia)

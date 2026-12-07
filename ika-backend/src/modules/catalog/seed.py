@@ -192,7 +192,6 @@ FOTOS_ATRACTIVOS: dict[str, list[str]] = {
 }
 
 AGENCIAS = [
-    ("Ika Travel and Experience", "20608912345", True, "DIR-ICA-0010", "+51 956 789 000", "contacto@ikatravel.pe", "Balneario de Huacachina s/n (Frente a la Laguna)", "Lunes a Domingo: 07:00 - 19:00"),
     ("Oro Travel Peru S.A.C.", "20600883446", True, "DIR-ICA-0104", "+51 956 789 123", "contacto@orotravelperu.com", "Av. Los Maestros 214, Urb. San José, Ica", "Lunes a Sábado: 08:00 - 18:30"),
     ("Paracas Sight & Tours S.A.C.", "20494562716", True, "DIR-ICA-0188", "+51 956 112 233", "reservas@paracassighttours.com", "Av. San Martín s/n, Muelle El Chaco, Paracas", "Lunes a Domingo: 06:30 - 17:00"),
     ("Ica Trip Agency S.A.C.", "20600495519", True, "DIR-ICA-0215", "+51 956 445 566", "informes@icatrip.pe", "Calle Bolívar 142, Cercado de Ica", "Lunes a Domingo: 08:00 - 18:00"),
@@ -203,12 +202,12 @@ AGENCIAS = [
 
 # agencia_ruc, atractivo_nombre, nombre_tour, descripción, precio, horas
 TOURS = [
-    # Ika Travel and Experience
-    ("20608912345", "Oasis de Huacachina", "Tubulares y Sandboarding en Huacachina",
+    # Oro Travel Peru S.A.C.
+    ("20600883446", "Oasis de Huacachina", "Tubulares y Sandboarding en Huacachina",
      "Paseo de adrenalina en buggy por las dunas del oasis con práctica guiada de sandboarding y atardecer fotográfico.", "60.00", 3),
-    ("20608912345", "Cañón de los Perdidos", "Expedición Cañón de los Perdidos 4x4",
+    ("20600883446", "Cañón de los Perdidos", "Expedición Cañón de los Perdidos 4x4",
      "Excursión 4x4 por el desierto de Ocucaje con guía turístico certificado, hidratación y equipo de primeros auxilios.", "180.00", 8),
-    ("20608912345", "Palmera de las 7 Cabezas (Cachiche)", "Tour Místico Palmera de 7 Cabezas y Cachiche",
+    ("20600495519", "Palmera de las 7 Cabezas (Cachiche)", "Tour Místico Palmera de 7 Cabezas y Cachiche",
      "Recorrido cultural y místico por la Palmera de las 7 Cabezas, brujas de Cachiche y el centro tradicional.", "45.00", 4),
 
     # Paracas Sight & Tours S.A.C.
