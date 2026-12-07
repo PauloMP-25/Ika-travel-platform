@@ -30,6 +30,13 @@ x-env-backend: &env-backend
   ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-1440}
   CLAVE_ADMIN: ${CLAVE_ADMIN:?define CLAVE_ADMIN en Dokploy}
 
+  # RF-03: pimienta del HMAC de los codigos de recuperacion. La app se NIEGA a
+  # arrancar sin ella, y con razon: un codigo de 6 digitos sin pimienta se
+  # revierte con una tabla de 10^6 hashes. Faltaba en este fichero, asi que el
+  # contenedor arrancaba sin la variable y moria con
+  # "Application startup failed", tumbando el despliegue entero.
+  PASSWORD_RESET_PEPPER: ${PASSWORD_RESET_PEPPER:?define PASSWORD_RESET_PEPPER en Dokploy (python -c "import secrets; print(secrets.token_hex(32))")}
+
   ORIGENES_CORS: ${ORIGENES_CORS:-*}
   GOOGLE_CLIENT_IDS: ${GOOGLE_CLIENT_IDS-}
 
