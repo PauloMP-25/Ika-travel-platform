@@ -42,11 +42,52 @@ users_router = APIRouter()
     status_code=status.HTTP_201_CREATED,
     tags=["auth"],
 )
-async def register(data: UserCreate, db: DbSession) -> UserResponse:
-    """Registra una cuenta nueva y devuelve el perfil creado."""
-    user = await service.register_user(db, data)
+async def register(
+    data: UserCreate,
+    db: DbSession,
+    sender: EmailSender = Depends(obtener_email_sender),
+    redis_client: Redis = Depends(obtener_cliente_redis),
+) -> UserResponse:
+    """Registra una cuenta nueva y envía código OTP de verificación (10 min)."""
+    user = await service.register_user(
+        db, data, sender=sender, redis_client=redis_client
+    )
     log_auth("registro de turista", user.email, metodo="email", exitoso=True)
     return UserResponse.model_validate(user)
+
+
+@users_router.post(
+    "/auth/verify-email",
+    response_model=TokenResponse,
+    tags=["auth"],
+)
+async def verify_email(
+    data: VerifyCodeRequest,
+    db: DbSession,
+    redis_client: Redis = Depends(obtener_cliente_redis),
+) -> TokenResponse:
+    """Verifica el código OTP de 6 dígitos enviado al correo y emite JWT."""
+    res = await service.verificar_correo_cuenta(db, data, redis_client=redis_client)
+    log_auth("verificación de correo", data.email, metodo="otp", exitoso=True)
+    return res
+
+
+@users_router.post(
+    "/auth/resend-verification",
+    status_code=status.HTTP_202_ACCEPTED,
+    tags=["auth"],
+)
+async def resend_verification(
+    data: ForgotPasswordRequest,
+    db: DbSession,
+    sender: EmailSender = Depends(obtener_email_sender),
+    redis_client: Redis = Depends(obtener_cliente_redis),
+) -> dict[str, str]:
+    """Reenvía un nuevo código OTP de 6 dígitos (TTL 10 min)."""
+    await service.reenviar_codigo_verificacion(
+        db, str(data.email), sender=sender, redis_client=redis_client
+    )
+    return {"detail": "Se ha reenviado un nuevo código de verificación a tu correo."}
 
 
 @users_router.post(

@@ -61,8 +61,61 @@ def normalizar_correo(correo: str) -> str:
     return correo.strip().lower()
 
 
-async def register_user(db: AsyncSession, data: UserCreate) -> User:
-    """Crea una cuenta nueva con contraseña (valida email único)."""
+VERIFICACION_OTP_TTL_SEGUNDOS = 600  # 10 minutos máximo
+
+
+async def _generar_y_enviar_otp_verificacion(
+    email: str,
+    full_name: str,
+    *,
+    sender: EmailSender | None,
+    redis_client: Redis | None,
+) -> str:
+    import secrets
+    from src.modules.users.email import Correo
+
+    codigo = f"{secrets.randbelow(1_000_000):06d}"
+    if redis_client is not None:
+        await redis_client.setex(
+            f"verify_email:{email}",
+            VERIFICACION_OTP_TTL_SEGUNDOS,
+            codigo,
+        )
+    if sender is not None:
+        try:
+            await sender.enviar(
+                Correo(
+                    destino=email,
+                    asunto="Código de verificación de cuenta - Ika Travel",
+                    cuerpo=(
+                        f"Hola {full_name},\n\n"
+                        f"Tu código único de verificación de cuenta en Ika Travel es:\n\n"
+                        f"    {codigo}\n\n"
+                        f"Este código expira en 10 minutos.\n"
+                        f"Si no creaste esta cuenta, ignora este mensaje."
+                    ),
+                )
+            )
+        except Exception as exc:
+            logger.warning(
+                "No se pudo enviar correo SMTP de verificación para %s (%s). Código OTP en consola local: %s",
+                email,
+                type(exc).__name__,
+                codigo,
+            )
+    else:
+        logger.info("Código OTP de verificación para %s: %s", email, codigo)
+    return codigo
+
+
+async def register_user(
+    db: AsyncSession,
+    data: UserCreate,
+    *,
+    sender: EmailSender | None = None,
+    redis_client: Redis | None = None,
+) -> User:
+    """Crea una cuenta nueva con contraseña (valida email único) y envía código OTP de 10 min."""
     correo = normalizar_correo(data.email)
     existing = await repository.get_user_by_email(db, correo)
     if existing is not None:
@@ -77,6 +130,7 @@ async def register_user(db: AsyncSession, data: UserCreate) -> User:
         preferences=[p.value if hasattr(p, "value") else str(p) for p in data.preferences],
         role=UserRole.TOURIST,
         auth_provider=AuthProvider.EMAIL,
+        is_verified=False if redis_client is not None else True,
     )
     repository.add_user(db, user)
     try:
@@ -85,7 +139,66 @@ async def register_user(db: AsyncSession, data: UserCreate) -> User:
         await db.rollback()
         raise UserAlreadyExistsException(data.email)
     await db.refresh(user)
+
+    if redis_client is not None:
+        await _generar_y_enviar_otp_verificacion(
+            correo, user.full_name, sender=sender, redis_client=redis_client
+        )
     return user
+
+
+async def verificar_correo_cuenta(
+    db: AsyncSession,
+    data: VerifyCodeRequest,
+    *,
+    redis_client: Redis,
+) -> TokenResponse:
+    """Valida el código OTP de 6 dígitos (TTL 10 min), activa la cuenta y emite JWT."""
+    from src.core.exceptions import ErrorDeNegocio
+
+    correo = normalizar_correo(data.email)
+    user = await repository.get_user_by_email(db, correo)
+    if user is None:
+        raise ErrorDeNegocio(
+            "Código inválido o expirado.",
+            codigo="CODIGO_VERIFICACION_INVALIDO",
+            status_code=400,
+        )
+
+    clave = f"verify_email:{correo}"
+    guardado = await redis_client.get(clave)
+    if guardado is None or str(guardado).strip() != data.code.strip():
+        raise ErrorDeNegocio(
+            "El código es incorrecto o ha expirado (máximo 10 minutos).",
+            codigo="CODIGO_VERIFICACION_INVALIDO",
+            status_code=400,
+        )
+
+    user.is_verified = True
+    await db.commit()
+    await redis_client.delete(clave)
+
+    token = security.create_access_token(user.id)
+    return TokenResponse(
+        access_token=token,
+        expires_in=security.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+    )
+
+
+async def reenviar_codigo_verificacion(
+    db: AsyncSession,
+    email: str,
+    *,
+    sender: EmailSender,
+    redis_client: Redis,
+) -> None:
+    correo = normalizar_correo(email)
+    user = await repository.get_user_by_email(db, correo)
+    if user is None or user.is_verified:
+        return
+    await _generar_y_enviar_otp_verificacion(
+        correo, user.full_name, sender=sender, redis_client=redis_client
+    )
 
 
 async def authenticate_user(
@@ -98,6 +211,15 @@ async def authenticate_user(
 
     if not user.is_active:
         raise InactiveUserException()
+
+    if not user.is_verified:
+        from src.core.exceptions import ErrorDeNegocio
+
+        raise ErrorDeNegocio(
+            "Debes verificar tu correo con el código de 6 dígitos antes de iniciar sesión.",
+            codigo="EMAIL_NOT_VERIFIED",
+            status_code=403,
+        )
 
     # Cuentas creadas con login social: sin contraseña que comparar. Se
     # responde el mismo 401 genérico para no revelar que la cuenta existe.

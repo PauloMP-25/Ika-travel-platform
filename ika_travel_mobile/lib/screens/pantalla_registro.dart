@@ -7,6 +7,7 @@ import '../config/traducciones.dart';
 import '../config/traducciones_scope.dart';
 import '../services/auth_service.dart';
 import 'main_scaffold.dart';
+import 'pantalla_verificar_correo.dart';
 import 'pantalla_login.dart';
 
 class PantallaRegistro extends StatefulWidget {
@@ -88,10 +89,14 @@ class _PantallaRegistroState extends State<PantallaRegistro> {
         ),
       );
 
-      Navigator.pushAndRemoveUntil(
+      Navigator.pushReplacement(
         context,
-        MaterialPageRoute(builder: (_) => const MainScaffold()),
-        (route) => false,
+        MaterialPageRoute(
+          builder: (_) => PantallaVerificarCorreo(
+            email: _emailController.text.trim(),
+            password: _passwordController.text,
+          ),
+        ),
       );
     } else {
       setState(() => _mensajeError = resultado.mensaje);
