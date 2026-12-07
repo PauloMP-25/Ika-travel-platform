@@ -681,7 +681,7 @@ class SosService {
       if (response.statusCode == 400 || response.statusCode == 422) {
         return const ResultadoRegistroSos(
           exitoso: false,
-          mensaje: 'Sin coordenadas GPS válidas: la alerta no se registró (RN-04).',
+          mensaje: 'Sin coordenadas GPS válidas: la alerta no se registró.',
         );
       }
       debugPrint('[SosService] Error SOS ${response.statusCode}: ${response.body}');

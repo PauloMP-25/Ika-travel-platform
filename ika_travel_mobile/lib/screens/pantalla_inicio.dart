@@ -18,6 +18,7 @@ import 'pantalla_planer.dart';
 import 'pantalla_prestadores.dart';
 import 'pantalla_seguimiento_destino.dart';
 import 'pantalla_sos.dart';
+import 'pantalla_traduccion.dart';
 
 class PantallaInicio extends StatefulWidget {
   const PantallaInicio({super.key});
@@ -529,7 +530,7 @@ class _PantallaInicioState extends State<PantallaInicio> {
                                     const SizedBox(width: 8),
                                     Expanded(
                                       child: Text(
-                                        'Alerta RN-13: Radiación UV Extrema (' + (_clima!['indice_uv'] as num).round().toString() + '). Protección solar obligatoria e hidratación continua.',
+                                        'Alerta: Radiación UV Extrema (' + (_clima!['indice_uv'] as num).round().toString() + '). Protección solar obligatoria e hidratación continua.',
                                         style: const TextStyle(
                                           fontSize: 11,
                                           fontWeight: FontWeight.bold,
@@ -679,12 +680,12 @@ class _PantallaInicioState extends State<PantallaInicio> {
                 child: Row(
                   children: [
                     _tileAcceso(
-                      icono: Icons.notifications_active_rounded,
-                      etiqueta: context.tr('acc_alertas'),
+                      icono: Icons.translate_rounded,
+                      etiqueta: context.tr('traducir'),
                       color: AppColores.azulParacas,
                       colorTexto: colorTexto,
                       colorTarjeta: colorTarjeta,
-                      destino: const PantallaAlertas(),
+                      destino: const PantallaTraduccion(),
                     ),
                     const SizedBox(width: 12),
                     _tileAcceso(

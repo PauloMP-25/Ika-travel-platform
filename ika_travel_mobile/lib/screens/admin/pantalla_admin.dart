@@ -182,7 +182,6 @@ class _PantallaAdminState extends State<PantallaAdmin> {
                 itemBuilder: (context, i) => _itemMenu(i),
               ),
             ),
-            _tarjetaMadurez(),
             const Divider(height: 1, color: TemaAdmin.borde),
             ListTile(
               contentPadding:
@@ -329,55 +328,4 @@ class _PantallaAdminState extends State<PantallaAdmin> {
     );
   }
 
-  /// Tarjeta de madurez digital del pie del menú (indicador K-16).
-  Widget _tarjetaMadurez() {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF14B8A6), Color(0xFF34D399)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(TemaAdmin.radio),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Row(
-            children: [
-              Icon(Icons.auto_graph_rounded, size: 15, color: Colors.white),
-              SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  'Madurez digital (K-16)',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            '1,1 → 1,6 de 5 · meta 2,0',
-            style: TextStyle(fontSize: 10.5, color: Colors.white),
-          ),
-          const SizedBox(height: 8),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: 1.6 / 5,
-              minHeight: 5,
-              backgroundColor: Colors.white.withValues(alpha: 0.35),
-              valueColor: const AlwaysStoppedAnimation(Colors.white),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }

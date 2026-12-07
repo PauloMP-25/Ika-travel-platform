@@ -562,7 +562,7 @@ class _PantallaPronosticoState extends State<PantallaPronostico> {
                 SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    '⚠️ Alerta RN-13: Radiación UV Extrema (11+). Evitar exposición solar entre 10:00 y 16:00 hrs. Uso obligatorio de bloqueador FPS 50+ e hidratación constante.',
+                    '⚠️ Alerta: Radiación UV Extrema (11+). Evitar exposición solar entre 10:00 y 16:00 hrs. Uso obligatorio de bloqueador FPS 50+ e hidratación constante.',
                     style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.bold,

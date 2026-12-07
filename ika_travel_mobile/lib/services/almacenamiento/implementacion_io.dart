@@ -9,8 +9,30 @@ import 'interfaz.dart';
 /// puede ser purgado por el SO en condiciones de memoria baja.
 /// Para habilitar path_provider en Windows se necesita Developer Mode activo.
 class AlmacenamientoIo implements GestorAlmacenamiento {
+  Future<Directory> _directorioPersistente() async {
+    final temp = Directory.systemTemp;
+    if (Platform.isAndroid) {
+      try {
+        final filesDir = Directory(
+          '${temp.parent.path}${Platform.pathSeparator}files',
+        );
+        if (!await filesDir.exists()) {
+          await filesDir.create(recursive: true);
+        }
+        return filesDir;
+      } catch (_) {
+        // Fallback al directorio temporal si no hay permiso en el directorio padre
+      }
+    }
+    return temp;
+  }
+
   Future<File> _archivo(String clave) async {
-    // Usamos Directory.systemTemp (dart:io puro, sin path_provider)
+    final dir = await _directorioPersistente();
+    return File('${dir.path}${Platform.pathSeparator}ika_travel_$clave.json');
+  }
+
+  File _archivoTempLegacy(String clave) {
     final dir = Directory.systemTemp;
     return File('${dir.path}${Platform.pathSeparator}ika_travel_$clave.json');
   }
@@ -20,6 +42,10 @@ class AlmacenamientoIo implements GestorAlmacenamiento {
     try {
       final f = await _archivo(clave);
       if (await f.exists()) return await f.readAsString();
+      if (Platform.isAndroid) {
+        final legacy = _archivoTempLegacy(clave);
+        if (await legacy.exists()) return await legacy.readAsString();
+      }
       return null;
     } catch (_) {
       return null;
@@ -39,6 +65,10 @@ class AlmacenamientoIo implements GestorAlmacenamiento {
     try {
       final f = await _archivo(clave);
       if (await f.exists()) await f.delete();
+      if (Platform.isAndroid) {
+        final legacy = _archivoTempLegacy(clave);
+        if (await legacy.exists()) await legacy.delete();
+      }
     } catch (_) {}
   }
 }

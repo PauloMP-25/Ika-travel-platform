@@ -518,6 +518,37 @@ class AuthService {
       preferredLanguage: preferredLanguage ?? usuario.preferredLanguage,
     );
     await _guardarSesion(actualizado);
+
+    // Sincronizar con backend cuando hay sesión real (el backend acepta es/en).
+    final token = usuario.token;
+    if (!usuario.esInvitado &&
+        token != null &&
+        token.isNotEmpty &&
+        !token.startsWith('jwt_offline')) {
+      final payload = <String, dynamic>{};
+      if (fullName != null) payload['full_name'] = fullName;
+      if (phone != null) payload['phone'] = phone;
+      if (preferredLanguage == 'es' || preferredLanguage == 'en') {
+        payload['preferred_language'] = preferredLanguage;
+      }
+      if (payload.isNotEmpty) {
+        try {
+          await http
+              .put(
+                Uri.parse(ApiConfig.usersMe),
+                headers: {
+                  'Authorization': 'Bearer $token',
+                  'Content-Type': 'application/json',
+                  ...ApiConfig.defaultHeaders,
+                },
+                body: jsonEncode(payload),
+              )
+              .timeout(const Duration(seconds: 4));
+        } catch (e) {
+          debugPrint('No se pudo sincronizar perfil con el servidor: $e');
+        }
+      }
+    }
     return true;
   }
 

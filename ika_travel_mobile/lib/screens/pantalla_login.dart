@@ -5,6 +5,7 @@ import '../config/colores_tema.dart';
 import '../config/tema.dart';
 import '../config/traducciones_scope.dart';
 import '../services/auth_service.dart';
+import '../widgets/modal_idioma_google.dart';
 import 'destino_tras_sesion.dart';
 import 'pantalla_registro.dart';
 
@@ -39,6 +40,31 @@ class _PantallaLoginState extends State<PantallaLogin> {
     super.dispose();
   }
 
+  void _mostrarSnackBienvenida(ResultadoAuth resultado) {
+    final nombreUsuario =
+        AuthService().usuarioActual?.fullName ?? resultado.usuario?.fullName ?? '';
+    final mensajeBienvenida = nombreUsuario.isNotEmpty
+        ? context.tr('bienvenido_usuario').replaceAll('{nombre}', nombreUsuario)
+        : resultado.mensaje;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            const Icon(Icons.check_circle, color: Colors.white, size: 20),
+            const SizedBox(width: 10),
+            Expanded(child: Text(mensajeBienvenida)),
+          ],
+        ),
+        backgroundColor: const Color(0xFF2E7D32),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
+      ),
+    );
+  }
+
   Future<void> _iniciarSesion() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -52,23 +78,7 @@ class _PantallaLoginState extends State<PantallaLogin> {
     if (!mounted) return;
 
     if (resultado.exitoso) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              const Icon(Icons.check_circle, color: Colors.white, size: 20),
-              const SizedBox(width: 10),
-              Expanded(child: Text(resultado.mensaje)),
-            ],
-          ),
-          backgroundColor: const Color(0xFF2E7D32),
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
-        ),
-      );
-
+      _mostrarSnackBienvenida(resultado);
       await _verificarPermisosYEntrar();
     } else {
       setState(() => _mensajeError = resultado.mensaje);
@@ -91,23 +101,15 @@ class _PantallaLoginState extends State<PantallaLogin> {
     setState(() => _cargandoGoogle = false);
 
     if (resultado.exitoso) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              const Icon(Icons.check_circle, color: Colors.white, size: 20),
-              const SizedBox(width: 10),
-              Expanded(child: Text(resultado.mensaje)),
-            ],
-          ),
-          backgroundColor: const Color(0xFF2E7D32),
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
-        ),
-      );
+      final idiomaElegido = await ModalIdiomaGoogle.mostrar(context);
+      if (!mounted) return;
 
+      if (idiomaElegido != null && idiomaElegido.isNotEmpty) {
+        await AuthService().actualizarPerfil(preferredLanguage: idiomaElegido);
+        if (!mounted) return;
+      }
+
+      _mostrarSnackBienvenida(resultado);
       await _verificarPermisosYEntrar();
     } else {
       setState(() => _mensajeError = resultado.mensaje);

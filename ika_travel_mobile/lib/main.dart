@@ -22,6 +22,8 @@ import 'services/preferencias_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await cargarTemaGuardado();
+  await cargarIdiomaGuardado();
   await AuthService().inicializar();
   await PreferenciasService().cargar();
   await NotificacionesNativasService().inicializar();
