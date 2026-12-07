@@ -106,6 +106,15 @@ class _AdminOperadoresState extends State<AdminOperadores> {
                           onTap: _sincronizar,
                         ),
                 ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: BotonAdmin(
+                    texto: 'Registrar prestador',
+                    icono: Icons.add_business_outlined,
+                    onTap: () => _formularioAgencia(),
+                  ),
+                ),
               ],
             ),
           ),
@@ -179,8 +188,8 @@ class _AdminOperadoresState extends State<AdminOperadores> {
     final nombre = bruto['name']?.toString() ?? 'Sin nombre';
     final ruc = bruto['ruc']?.toString() ?? '';
     final validada = bruto['is_validated'] == true;
-    final telefono = bruto['phone']?.toString() ?? '';
-    final distrito = bruto['district']?.toString() ?? '';
+    final telefono = bruto['contact_phone']?.toString() ?? '';
+    final distrito = bruto['address']?.toString() ?? '';
 
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
@@ -241,6 +250,36 @@ class _AdminOperadoresState extends State<AdminOperadores> {
                     onTap: () => _cambiar(id, nombre, validar: true),
                   ),
           ),
+          const SizedBox(height: 7),
+          Row(
+            children: [
+              Expanded(
+                child: BotonAdminSecundario(
+                  texto: 'Editar datos',
+                  icono: Icons.edit_outlined,
+                  onTap: () => _formularioAgencia(agencia: bruto),
+                ),
+              ),
+              const SizedBox(width: 8),
+              // Eliminar no lleva el ancho completo: la acción habitual es
+              // revocar, que no pierde el historial del prestador.
+              InkWell(
+                onTap: () => _eliminar(id, nombre),
+                borderRadius: BorderRadius.circular(TemaAdmin.radio - 3),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 13, vertical: 10),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: TemaAdmin.rojo),
+                    borderRadius:
+                        BorderRadius.circular(TemaAdmin.radio - 3),
+                  ),
+                  child: const Icon(Icons.delete_outline_rounded,
+                      size: 17, color: TemaAdmin.rojo),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -294,6 +333,210 @@ class _AdminOperadoresState extends State<AdminOperadores> {
       ok
           ? (validar ? 'Prestador validado.' : 'Validación revocada.')
           : 'El servidor rechazó el cambio. Revisa que tu sesión siga activa.',
+      error: !ok,
+    );
+    if (ok) _cargar();
+  }
+
+  /// Alta o edición de un prestador.
+  ///
+  /// `agencia` nula es un alta. El RUC solo se pide al crear: el backend no
+  /// lo deja cambiar después, y mostrar un campo que no se puede guardar
+  /// engaña a quien lo rellena.
+  Future<void> _formularioAgencia({Map? agencia}) async {
+    final esAlta = agencia == null;
+    final nombre = TextEditingController(
+        text: agencia?['name']?.toString() ?? '');
+    final ruc = TextEditingController(text: agencia?['ruc']?.toString() ?? '');
+    final telefono = TextEditingController(
+        text: agencia?['contact_phone']?.toString() ?? '');
+    final correo = TextEditingController(
+        text: agencia?['contact_email']?.toString() ?? '');
+    final direccion = TextEditingController(
+        text: agencia?['address']?.toString() ?? '');
+    final horario = TextEditingController(
+        text: agencia?['business_hours']?.toString() ?? '');
+    final facebook = TextEditingController(
+        text: agencia?['facebook_url']?.toString() ?? '');
+    final tiktok = TextEditingController(
+        text: agencia?['tiktok_url']?.toString() ?? '');
+    final registro = TextEditingController(
+        text: agencia?['dircetur_registry_number']?.toString() ?? '');
+
+    void soltar() {
+      for (final c in [
+        nombre, ruc, telefono, correo, direccion,
+        horario, facebook, tiktok, registro,
+      ]) {
+        c.dispose();
+      }
+    }
+
+    final guardar = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: TemaAdmin.tarjeta,
+        title: Text(
+          esAlta ? 'Registrar prestador' : 'Editar prestador',
+          style: const TextStyle(fontSize: 15, color: TemaAdmin.texto),
+        ),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _campoDialogo('Nombre comercial', nombre),
+                if (esAlta)
+                  _campoDialogo('RUC (11 dígitos)', ruc,
+                      teclado: TextInputType.number),
+                _campoDialogo('Teléfono de contacto', telefono,
+                    teclado: TextInputType.phone),
+                _campoDialogo('Correo de contacto', correo,
+                    teclado: TextInputType.emailAddress),
+                _campoDialogo('Dirección', direccion),
+                _campoDialogo('Horario de atención', horario,
+                    ayuda: 'Ej. Lun a Sáb, 9:00 a 18:00'),
+                _campoDialogo('Facebook', facebook,
+                    teclado: TextInputType.url),
+                _campoDialogo('TikTok', tiktok, teclado: TextInputType.url),
+                _campoDialogo(
+                  'N° de registro DIRCETUR',
+                  registro,
+                  ayuda: 'Si lo escribes, el prestador queda validado al '
+                      'guardar.',
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(esAlta ? 'Registrar' : 'Guardar'),
+          ),
+        ],
+      ),
+    );
+
+    if (guardar != true) {
+      soltar();
+      return;
+    }
+
+    if (nombre.text.trim().length < 2) {
+      _avisar('El nombre comercial es obligatorio.', error: true);
+      soltar();
+      return;
+    }
+    if (esAlta && !RegExp(r'^\d{11}$').hasMatch(ruc.text.trim())) {
+      _avisar('El RUC debe tener exactamente 11 dígitos.', error: true);
+      soltar();
+      return;
+    }
+
+    // Solo se mandan los campos con contenido: una cadena vacía borraría el
+    // dato que ya hubiera guardado, y el correo vacío además no pasa la
+    // validación de formato del servidor.
+    String? oNulo(TextEditingController c) =>
+        c.text.trim().isEmpty ? null : c.text.trim();
+
+    final datos = <String, dynamic>{
+      'name': nombre.text.trim(),
+      if (esAlta) 'ruc': ruc.text.trim(),
+      if (oNulo(telefono) != null) 'contact_phone': oNulo(telefono),
+      if (oNulo(correo) != null) 'contact_email': oNulo(correo),
+      if (oNulo(direccion) != null) 'address': oNulo(direccion),
+      if (oNulo(horario) != null) 'business_hours': oNulo(horario),
+      if (oNulo(facebook) != null) 'facebook_url': oNulo(facebook),
+      if (oNulo(tiktok) != null) 'tiktok_url': oNulo(tiktok),
+    };
+    final numeroRegistro = oNulo(registro);
+    final id = agencia?['id']?.toString() ?? '';
+    soltar();
+
+    final error = esAlta
+        ? await _admin.crearAgencia(datos,
+            dirceturRegistryNumber: numeroRegistro)
+        : await _admin.actualizarAgencia(id, datos,
+            dirceturRegistryNumber: numeroRegistro);
+
+    if (!mounted) return;
+    _avisar(
+      error ?? (esAlta ? 'Prestador registrado.' : 'Datos actualizados.'),
+      error: error != null,
+    );
+    if (error == null) _cargar();
+  }
+
+  Widget _campoDialogo(
+    String etiqueta,
+    TextEditingController controlador, {
+    TextInputType? teclado,
+    String? ayuda,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 11),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(etiqueta, style: TemaAdmin.etiqueta),
+          const SizedBox(height: 4),
+          TextField(
+            controller: controlador,
+            keyboardType: teclado,
+            style: const TextStyle(fontSize: 13.5, color: TemaAdmin.texto),
+            decoration: const InputDecoration(isDense: true),
+          ),
+          if (ayuda != null) ...[
+            const SizedBox(height: 3),
+            Text(ayuda,
+                style: const TextStyle(
+                    fontSize: 10.5, color: TemaAdmin.textoTenue)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Baja definitiva de un prestador. Lo habitual es revocar, que conserva el
+  /// historial; eliminar se deja para registros creados por error.
+  Future<void> _eliminar(String id, String nombre) async {
+    final seguro = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: TemaAdmin.tarjeta,
+        title: const Text('Eliminar prestador',
+            style: TextStyle(fontSize: 15, color: TemaAdmin.texto)),
+        content: Text(
+          '"$nombre" se borrará del padrón con todos sus datos. Si solo '
+          'quieres que deje de figurar como formal, usa "Revocar validación".',
+          style: const TextStyle(fontSize: 12.5, color: TemaAdmin.textoTenue),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(foregroundColor: TemaAdmin.rojo),
+            child: const Text('Eliminar'),
+          ),
+        ],
+      ),
+    );
+    if (seguro != true) return;
+
+    final ok = await _admin.eliminarAgencia(id);
+    if (!mounted) return;
+    _avisar(
+      ok ? 'Prestador eliminado.' : 'El servidor rechazó la eliminación.',
       error: !ok,
     );
     if (ok) _cargar();

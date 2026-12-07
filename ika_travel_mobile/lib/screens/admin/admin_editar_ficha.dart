@@ -12,9 +12,15 @@ import 'widgets_admin.dart';
 /// vista previa primero: así se ve de inmediato el efecto de lo que se
 /// escribe, que es el sentido de tenerla.
 class AdminEditarFicha extends StatefulWidget {
-  final LugarIca lugar;
+  /// Ficha a editar. **Nula** significa alta nueva: la misma pantalla sirve
+  /// para los dos casos porque pide exactamente los mismos datos, y tener dos
+  /// formularios distintos solo garantizaba que uno se quedara atrás.
+  final LugarIca? lugar;
 
-  const AdminEditarFicha({super.key, required this.lugar});
+  const AdminEditarFicha({super.key, this.lugar});
+
+  /// `true` cuando se está dando de alta un atractivo que aún no existe.
+  bool get esAlta => lugar == null;
 
   @override
   State<AdminEditarFicha> createState() => _AdminEditarFichaState();
@@ -52,14 +58,16 @@ class _AdminEditarFichaState extends State<AdminEditarFicha> {
   void initState() {
     super.initState();
     final l = widget.lugar;
-    _nombre = TextEditingController(text: l.nombre);
-    _distrito = TextEditingController(text: l.distrito);
-    _descripcion = TextEditingController(text: l.descripcion);
-    _recomendacion = TextEditingController(text: l.recomendacionOficial ?? '');
-    _duracion = TextEditingController(text: '${l.duracionVisitaMinutos}');
-    _latitud = TextEditingController(text: l.latitud?.toString() ?? '');
-    _longitud = TextEditingController(text: l.longitud?.toString() ?? '');
-    _fotos = List<String>.from(l.imagenes);
+    _nombre = TextEditingController(text: l?.nombre ?? '');
+    _distrito = TextEditingController(text: l?.distrito ?? '');
+    _descripcion = TextEditingController(text: l?.descripcion ?? '');
+    _recomendacion = TextEditingController(text: l?.recomendacionOficial ?? '');
+    // 60 minutos es el mismo valor por defecto que usa el modelo cuando el
+    // backend no especifica duración.
+    _duracion = TextEditingController(text: '${l?.duracionVisitaMinutos ?? 60}');
+    _latitud = TextEditingController(text: l?.latitud?.toString() ?? '');
+    _longitud = TextEditingController(text: l?.longitud?.toString() ?? '');
+    _fotos = List<String>.from(l?.imagenes ?? const <String>[]);
     _slugsElegidos = <String>{};
     _visible = true;
     _cargarCategorias();
@@ -80,7 +88,7 @@ class _AdminEditarFichaState extends State<AdminEditarFicha> {
     setState(() {
       _categorias = lista;
       _cargandoCategorias = false;
-      _slugsElegidos = widget.lugar.categorias
+      _slugsElegidos = (widget.lugar?.categorias ?? const <String>[])
           .map((n) => porNombre[n.toLowerCase().trim()])
           .whereType<String>()
           .toSet();
@@ -108,9 +116,9 @@ class _AdminEditarFichaState extends State<AdminEditarFicha> {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         iconTheme: const IconThemeData(color: TemaAdmin.texto),
-        title: const Text(
-          'Editar ficha',
-          style: TextStyle(
+        title: Text(
+          widget.esAlta ? 'Nueva ficha' : 'Editar ficha',
+          style: const TextStyle(
             fontSize: 15.5,
             fontWeight: FontWeight.w700,
             color: TemaAdmin.texto,
@@ -124,10 +132,15 @@ class _AdminEditarFichaState extends State<AdminEditarFicha> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
         children: [
-          Text(widget.lugar.nombre, style: TemaAdmin.tituloPantalla),
+          Text(
+            widget.lugar?.nombre ?? 'Atractivo nuevo',
+            style: TemaAdmin.tituloPantalla,
+          ),
           const SizedBox(height: 4),
-          const Text(
-            'Al guardar, la ficha se marca como revisada hoy.',
+          Text(
+            widget.esAlta
+                ? 'Se publicará en la app en cuanto la guardes.'
+                : 'Al guardar, la ficha se marca como revisada hoy.',
             style: TemaAdmin.subtituloPantalla,
           ),
           const SizedBox(height: 14),
@@ -251,7 +264,7 @@ class _AdminEditarFichaState extends State<AdminEditarFicha> {
                         ),
                       )
                     : BotonAdmin(
-                        texto: 'Guardar y publicar',
+                        texto: widget.esAlta ? 'Crear y publicar' : 'Guardar y publicar',
                         icono: Icons.check_rounded,
                         onTap: _guardar,
                       ),
@@ -296,7 +309,9 @@ class _AdminEditarFichaState extends State<AdminEditarFicha> {
                   spacing: 6,
                   runSpacing: 6,
                   children: [
-                    DistintivoAdmin.neutro(widget.lugar.categoriaPrincipal),
+                    DistintivoAdmin.neutro(
+                      widget.lugar?.categoriaPrincipal ?? 'Sin categoría',
+                    ),
                     DistintivoAdmin.exito('Operador verificado'),
                   ],
                 ),
@@ -310,7 +325,10 @@ class _AdminEditarFichaState extends State<AdminEditarFicha> {
 
   Widget _imagen() {
     const lado = 66.0;
-    final url = widget.lugar.imagenPrincipal;
+    // En un alta la portada es la primera foto que se vaya añadiendo.
+    final url = _fotos.isNotEmpty
+        ? _fotos.first
+        : (widget.lugar?.imagenPrincipal ?? '');
     final vacia = Container(
       width: lado,
       height: lado,
@@ -583,7 +601,7 @@ class _AdminEditarFichaState extends State<AdminEditarFicha> {
       _avisar('El nombre no puede quedar vacío.', error: true);
       return;
     }
-    if (widget.lugar.esMock) {
+    if (widget.lugar?.esMock ?? false) {
       _avisar(
         'Esta ficha viene del catálogo guardado, no de la base de datos. '
         'Conéctate al servidor para poder editarla.',
@@ -605,14 +623,34 @@ class _AdminEditarFichaState extends State<AdminEditarFicha> {
       return;
     }
 
+    // En un alta, el servidor exige descripción y coordenadas; en una edición
+    // no, porque lo que no se manda se queda como está. Se avisa aquí para no
+    // gastar un viaje al servidor y recibir un 422 sin explicación.
+    if (widget.esAlta) {
+      if (_descripcion.text.trim().isEmpty) {
+        _avisar('Un atractivo nuevo necesita descripción.', error: true);
+        return;
+      }
+      if (lat.valor == null || lon.valor == null) {
+        _avisar(
+          'Un atractivo nuevo necesita latitud y longitud: sin ellas no se '
+          'puede situar en el mapa.',
+          error: true,
+        );
+        return;
+      }
+    }
+
     setState(() => _guardando = true);
-    final ok = await _admin.actualizarAtractivo(widget.lugar.id, {
+
+    final cuerpo = <String, dynamic>{
       'name': _nombre.text.trim(),
       'district': _distrito.text.trim(),
       'description': _descripcion.text.trim(),
       'official_recommendation': _recomendacion.text.trim(),
-      'visit_duration_minutes':
-          int.tryParse(_duracion.text.trim()) ?? widget.lugar.duracionVisitaMinutos,
+      'visit_duration_minutes': int.tryParse(_duracion.text.trim()) ??
+          widget.lugar?.duracionVisitaMinutos ??
+          60,
       'image_urls': _fotos,
       'is_active': _visible,
       // Campos que solo se mandan si hay algo que mandar: el esquema del
@@ -623,12 +661,18 @@ class _AdminEditarFichaState extends State<AdminEditarFicha> {
       // Si las categorías no se pudieron cargar, no se mandan: sustituirlas
       // por un conjunto vacío dejaría la ficha sin ninguna.
       if (_categorias.isNotEmpty) 'category_slugs': _slugsElegidos.toList(),
-    });
+    };
+
+    final ok = widget.esAlta
+        ? await _admin.crearAtractivo(cuerpo)
+        : await _admin.actualizarAtractivo(widget.lugar!.id, cuerpo);
     if (!mounted) return;
     setState(() => _guardando = false);
 
     if (ok) {
-      _avisar('Ficha guardada y publicada.');
+      _avisar(widget.esAlta
+          ? 'Atractivo creado y publicado.'
+          : 'Ficha guardada y publicada.');
       Navigator.pop(context, true);
     } else {
       _avisar(

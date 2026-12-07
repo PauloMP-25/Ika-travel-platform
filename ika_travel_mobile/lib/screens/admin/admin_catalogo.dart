@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/lugar_modelo.dart';
+import '../../services/dircetur_admin_service.dart';
 import '../../services/lugares_service.dart';
 import 'admin_editar_ficha.dart';
 import 'admin_operadores.dart';
@@ -61,6 +62,7 @@ class _CatalogoFichas extends StatefulWidget {
 
 class _AdminCatalogoState extends State<_CatalogoFichas> {
   final _lugares = LugaresService();
+  final _admin = DirceturAdminService();
   final _buscador = TextEditingController();
 
   bool _cargando = true;
@@ -127,12 +129,12 @@ class _AdminCatalogoState extends State<_CatalogoFichas> {
                     BotonAdmin(
                       texto: 'Nueva ficha',
                       icono: Icons.add_rounded,
-                      onTap: _avisoAltaPendiente,
+                      onTap: _crear,
                     ),
                     BotonAdminSecundario(
-                      texto: 'Pedir actualización',
+                      texto: 'Recargar',
                       icono: Icons.sync_rounded,
-                      onTap: _avisoAltaPendiente,
+                      onTap: () => _cargar(forzar: true),
                     ),
                   ],
                 ),
@@ -274,6 +276,7 @@ class _AdminCatalogoState extends State<_CatalogoFichas> {
                   child: _miniatura(lugar),
                 ),
                 const SizedBox(width: 11),
+
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -310,8 +313,23 @@ class _AdminCatalogoState extends State<_CatalogoFichas> {
                     ],
                   ),
                 ),
-                const Icon(Icons.edit_outlined,
-                    size: 17, color: TemaAdmin.textoSuave),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.edit_outlined,
+                        size: 17, color: TemaAdmin.textoSuave),
+                    const SizedBox(height: 10),
+                    InkWell(
+                      onTap: () => _eliminar(lugar),
+                      borderRadius: BorderRadius.circular(16),
+                      child: const Padding(
+                        padding: EdgeInsets.all(4),
+                        child: Icon(Icons.delete_outline_rounded,
+                            size: 17, color: TemaAdmin.rojo),
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -364,12 +382,77 @@ class _AdminCatalogoState extends State<_CatalogoFichas> {
     if (cambiado == true) _cargar(forzar: true);
   }
 
-  void _avisoAltaPendiente() => ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          behavior: SnackBarBehavior.floating,
-          content: Text(
-            'Crear fichas nuevas desde el panel está pendiente en el backend.',
-          ),
-        ),
+  /// Alta de un atractivo. Reusa el mismo formulario que la edición, que ya
+  /// pide todos los campos que el servidor acepta.
+  Future<void> _crear() async {
+    final creado = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => const AdminEditarFicha()),
+    );
+    if (creado == true) _cargar(forzar: true);
+  }
+
+  /// Baja de un atractivo. Se pide confirmación escribiendo nada, solo
+  /// pulsando, pero el texto deja claro que no hay vuelta atrás: para
+  /// retirarlo temporalmente está el interruptor de visibilidad de la ficha,
+  /// que no pierde los datos.
+  Future<void> _eliminar(LugarIca lugar) async {
+    if (lugar.esMock) {
+      _avisar(
+        'Esta ficha viene del catálogo guardado, no de la base de datos.',
+        error: true,
       );
+      return;
+    }
+
+    final seguro = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: TemaAdmin.tarjeta,
+        title: const Text(
+          'Eliminar del catálogo',
+          style: TextStyle(fontSize: 15, color: TemaAdmin.texto),
+        ),
+        content: Text(
+          '"${lugar.nombre}" desaparecerá para siempre, con sus fotos y su '
+          'descripción. Si solo quieres que deje de verse, abre la ficha y '
+          'apaga "Visible para el turista".',
+          style: const TextStyle(fontSize: 12.5, color: TemaAdmin.textoTenue),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(foregroundColor: TemaAdmin.rojo),
+            child: const Text('Eliminar'),
+          ),
+        ],
+      ),
+    );
+    if (seguro != true) return;
+
+    final ok = await _admin.eliminarAtractivo(lugar.id);
+    if (!mounted) return;
+    _avisar(
+      ok
+          ? 'Atractivo eliminado.'
+          : 'El servidor rechazó la eliminación. Revisa que tu sesión siga '
+              'activa.',
+      error: !ok,
+    );
+    if (ok) _cargar(forzar: true);
+  }
+
+  void _avisar(String texto, {bool error = false}) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: error ? TemaAdmin.rojo : TemaAdmin.verde,
+        content: Text(texto),
+      ),
+    );
+  }
 }
