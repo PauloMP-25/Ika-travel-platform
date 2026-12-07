@@ -203,13 +203,22 @@ class AuthService {
         );
       }
 
-      final GoogleSignIn googleSignIn = GoogleSignIn(
-        scopes: ['email', 'profile'],
-        serverClientId: webClientId,
-      );
+      // En Flutter Web, `serverClientId` lanza una excepción en google_sign_in_web;
+      // allí debe pasarse `clientId`. En Android/iOS se usa `serverClientId`.
+      final GoogleSignIn googleSignIn = kIsWeb
+          ? GoogleSignIn(
+              clientId: webClientId,
+              scopes: const ['email', 'profile'],
+            )
+          : GoogleSignIn(
+              scopes: const ['email', 'profile'],
+              serverClientId: webClientId,
+            );
 
-      // Forzar selección de cuenta (por si había una sesión previa)
-      await googleSignIn.signOut();
+      // Forzar selección de cuenta (en web puede lanzar si no había sesión previa)
+      try {
+        await googleSignIn.signOut();
+      } catch (_) {}
 
       final GoogleSignInAccount? googleUser = await googleSignIn.signIn();
       if (googleUser == null) {
@@ -223,8 +232,16 @@ class AuthService {
       final GoogleSignInAuthentication googleAuth =
           await googleUser.authentication;
 
-      final String? idToken = googleAuth.idToken;
-      if (idToken == null) {
+      // En Android/iOS viene `idToken`; en Flutter Web (GIS) suele venir `accessToken`.
+      final String? tokenGoogle =
+          (googleAuth.idToken != null && googleAuth.idToken!.isNotEmpty)
+          ? googleAuth.idToken
+          : (googleAuth.accessToken != null &&
+                googleAuth.accessToken!.isNotEmpty)
+          ? 'access_token:${googleAuth.accessToken}'
+          : null;
+
+      if (tokenGoogle == null) {
         cargandoNotifier.value = false;
         return const ResultadoAuth(
           exitoso: false,
@@ -243,7 +260,7 @@ class AuthService {
                 ...ApiConfig.defaultHeaders,
               },
               body: jsonEncode({
-                'id_token': idToken,
+                'id_token': tokenGoogle,
                 if (preferredLanguage != null)
                   'preferred_language': preferredLanguage,
                 'acepta_politica_datos': aceptaPoliticaDatos,

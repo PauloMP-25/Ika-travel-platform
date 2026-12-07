@@ -203,40 +203,34 @@ AGENCIAS = [
 # agencia_ruc, atractivo_nombre, nombre_tour, descripción, precio, horas
 TOURS = [
     # Huacachina Tours S.A.C.
-    ("20279428570", "Oasis de Huacachina", "Tubulares y Sandboarding en Huacachina",
-     "Paseo de adrenalina en buggy por las dunas del oasis con práctica guiada de sandboarding y atardecer fotográfico.", "60.00", 3),
-    ("20279428570", "Cañón de los Perdidos", "Expedición Cañón de los Perdidos 4x4",
-     "Excursión 4x4 por el desierto de Ocucaje con guía turístico certificado, hidratación y equipo de primeros auxilios.", "180.00", 8),
-    ("20279428570", "Oasis de Huacachina", "Safari en Dunas & Sandboarding Profesional",
-     "Circuito de alta velocidad en areneros homologados por DIRCETUR y tablas profesionales enceradas para dunas.", "55.00", 2),
-    ("20279428570", "Cañón de los Perdidos", "Trekking Geológico Cañón de los Perdidos",
-     "Caminata por la garganta del cañón, avistamiento de fauna desértica y fósiles de ballenas prehistóricas.", "170.00", 8),
+    ("20279428570", "Oasis de Huacachina", "Full Day Dunas, Buggy y Sandboarding VIP",
+     "Recorrido de 2 horas en arenero certificado por DIRCETUR, tablas profesionales de sandboarding, parada fotográfica al atardecer y seguro de pasajeros.", "65.00", 3),
+    ("20279428570", "Cañón de los Perdidos", "Expedición 4x4 Cañón de los Perdidos + Ocucaje",
+     "Traslado en camioneta 4x4 desde Ica, guía oficial de turismo, caminata por los 4 niveles del cañón, fósiles marinos y box lunch.", "180.00", 8),
 
     # Paracas Explorer S.A.C.
-    ("20494796202", "Islas Ballestas", "Navegación en Deslizador a Islas Ballestas",
-     "Tour marítimo oficial en deslizador con chaleco salvavidas. Avistamiento del Candelabro, lobos marinos y pingüinos.", "50.00", 2),
-    ("20494796202", "Reserva Nacional de Paracas", "Circuito Terrestre Reserva Nacional de Paracas",
-     "Visita panorámica a los miradores de la Catedral, Playa Roja, istmo y tiempo de relajo en Playa La Mina.", "45.00", 4),
+    ("20494796202", "Islas Ballestas", "Tour Marítimo Islas Ballestas y El Candelabro",
+     "Navegación en deslizador oficial desde el muelle El Chaco con chaleco salvavidas, guía bilingüe y avistamiento de lobos marinos y pingüinos de Humboldt.", "55.00", 2),
+    ("20494796202", "Reserva Nacional de Paracas", "Circuito Terrestre Reserva de Paracas + Playa Roja",
+     "Recorrido guiado por mirador La Catedral, Playa Roja, istmo de la península y tiempo libre en Playa Lagunillas.", "50.00", 4),
 
     # Paracas Overland S.A.C.
-    ("20452616549", "Playa La Mina", "Excursión Playera Paracas: El Chaco y La Mina",
-     "Transporte privado con aire acondicionado, paseo por el balneario de El Chaco y tarde de sol en Playa La Mina.", "65.00", 5),
-    ("20452616549", "Playa Roja", "Ruta Fotográfica Paisajística Playa Roja",
-     "Excursión especializada para fotografía en el mirador de arena volcánica roja y acantilados de Paracas.", "55.00", 3),
+    ("20452616549", "Playa La Mina", "Paracas Total: El Chaco, Playa La Mina y Miradores",
+     "Transporte turístico con aire acondicionado, paradas panorámicas en acantilados y tarde de descanso en Playa La Mina.", "70.00", 5),
+    ("20452616549", "Playa Roja", "Safari Fotográfico Reserva Nacional y Playa Roja",
+     "Salida matutina especializada para fotografía de fauna marina, acantilados volcánicos rojos y aves migratorias.", "60.00", 3),
 
     # Candelabro Travel S.A.C.
-    ("20452606233", "Palmera de las 7 Cabezas (Cachiche)", "Tour Místico Palmera de 7 Cabezas y Cachiche",
-     "Recorrido cultural y místico por la Palmera de las 7 Cabezas, brujas de Cachiche y el centro tradicional.", "45.00", 4),
-    ("20452606233", "Viña Tacama", "Ruta del Pisco y Vinos: Tacama Tradicional",
-     "Visita a los viñedos y bodegas de Tacama, explicación del proceso de destilación y cata de piscos y vinos.", "75.00", 4),
-    ("20452606233", "Plaza de Armas de Ica", "City Tour Histórico y Religioso de Ica",
-     "Paseo peatonal por el casco histórico de Ica, Santuario del Señor de Luren y museo regional Adolfo Bermúdez.", "35.00", 3),
+    ("20452606233", "Viña Tacama", "Ruta del Pisco y Vinos: Tacama + Bodega Artesanal",
+     "Visita guiada a los viñedos de Tacama, explicación del proceso de destilación, degustación de 5 variedades de pisco y vino, y traslados.", "85.00", 4),
+    ("20452606233", "Palmera de las 7 Cabezas (Cachiche)", "City Tour Ica Mística: Cachiche, Luren y Plaza de Armas",
+     "Recorrido cultural por el parque temático de las brujas de Cachiche, Palmera de 7 Cabezas, Santuario de Luren y chocolatería tradicional.", "45.00", 3),
 
     # Ballestas Expeditions Travel Agency S.R.L.
-    ("20494587115", "Bodega Tres Generaciones (Subtanjalla)", "Cata Pisquera Tradicional en Subtanjalla",
-     "Visita a las bodegas Tres Generaciones y Sotelo en Subtanjalla, cata de pisco acholado con tejas artesanales.", "60.00", 3),
-    ("20494587115", "Playa Hermosa de Marcona", "Expedición Marcona: Playa Hermosa y San Fernando",
-     "Aventura en camioneta hacia las bahías vírgenes de Marcona y avistamiento de fauna marina y cóndores.", "135.00", 7),
+    ("20494587115", "Islas Ballestas", "Expedición Ballestas + Reserva de Paracas (Combo)",
+     "Paquete combinado mañana y tarde: deslizador a Islas Ballestas + circuito terrestre completo por la Reserva Nacional de Paracas.", "95.00", 6),
+    ("20494587115", "Playa Hermosa de Marcona", "Aventura Costera Marcona y Reserva San Fernando",
+     "Excursión de día completo en unidad privada hacia las bahías vírgenes de Marcona con avistamiento de cóndores y lobos marinos.", "145.00", 7),
 
     # Operador no validado (para demostrar filtro RN-01 en pruebas de fiscalización)
     ("20609998811", "Oasis de Huacachina", "Paseo Informal en Dunas (Sin Seguro ni Registro)",
@@ -315,13 +309,24 @@ async def ejecutar() -> None:
             agencias[ruc] = ag
         await db.flush()
 
+        # Eliminar agencia ficticia 'Ika Travel and Experience' si existiera de versiones previas
+        from sqlalchemy import delete, text
+        await db.execute(delete(Agency).where(Agency.ruc == "20608912345"))
+
         for ruc, atr_nombre, nombre, desc, precio, horas in TOURS:
-            existe = (await db.execute(select(Tour).where(Tour.name == nombre))).scalar_one_or_none()
-            if existe is None and atr_nombre in atractivos and ruc in agencias:
-                db.add(Tour(
-                    agency_id=agencias[ruc].id, attraction_id=atractivos[atr_nombre].id,
-                    name=nombre, description=desc, price=Decimal(precio), duration_hours=horas,
-                ))
+            if atr_nombre in atractivos and ruc in agencias:
+                existe = (
+                    await db.execute(
+                        select(Tour).where(
+                            Tour.agency_id == agencias[ruc].id, Tour.name == nombre
+                        )
+                    )
+                ).scalar_one_or_none()
+                if existe is None:
+                    db.add(Tour(
+                        agency_id=agencias[ruc].id, attraction_id=atractivos[atr_nombre].id,
+                        name=nombre, description=desc, price=Decimal(precio), duration_hours=horas,
+                    ))
         # 4. Asegurar usuario Administrador DIRCETUR Ica (Punto 7)
         admin_email = "admin@dircetur.gob.pe"
         admin_user = (await db.execute(select(User).where(User.email == admin_email))).scalar_one_or_none()
@@ -334,6 +339,7 @@ async def ejecutar() -> None:
                 role_id=ROLE_DIRCETUR_ADMIN_ID,
                 auth_provider=AuthProvider.EMAIL,
                 is_active=True,
+                is_verified=True,
             )
             db.add(admin_user)
             print(f"+ Usuario Administrador DIRCETUR creado: {admin_email} (Clave: AdminDircetur2026!)")
@@ -341,16 +347,17 @@ async def ejecutar() -> None:
             admin_user.role = UserRole.DIRCETUR_ADMIN
             admin_user.role_id = ROLE_DIRCETUR_ADMIN_ID
             admin_user.is_active = True
+            admin_user.is_verified = True
 
-        # 5. Limpieza preventiva de usuarios turistas y transacciones de prueba
-        # Mantiene agencias, atractivos, tours y el administrador DIRCETUR como nuevo.
-        from sqlalchemy import text
-        await db.execute(text("DELETE FROM favorites;"))
-        await db.execute(text("DELETE FROM sos_reports;"))
-        await db.execute(text("DELETE FROM tourist_incident_reports;"))
-        await db.execute(text("DELETE FROM password_reset_tokens;"))
-        await db.execute(text("DELETE FROM usage_events;"))
-        await db.execute(text("DELETE FROM users WHERE email != 'admin@dircetur.gob.pe';"))
+        # 5. Limpieza preventiva SOLO si se pasa --reset-users (seguro para producción/VPS)
+        import sys
+        if "--reset-users" in sys.argv:
+            await db.execute(text("DELETE FROM favorites;"))
+            await db.execute(text("DELETE FROM sos_reports;"))
+            await db.execute(text("DELETE FROM tourist_incident_reports;"))
+            await db.execute(text("DELETE FROM password_reset_tokens;"))
+            await db.execute(text("DELETE FROM usage_events;"))
+            await db.execute(text("DELETE FROM users WHERE email != 'admin@dircetur.gob.pe';"))
 
         await db.commit()
     await motor.dispose()
