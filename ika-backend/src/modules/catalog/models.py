@@ -120,6 +120,8 @@ class Agency(Base):
     business_hours: Mapped[str | None] = mapped_column(String(100), nullable=True, default="Lunes a Domingo: 08:00 - 18:00")
     facebook_url: Mapped[str | None] = mapped_column(String(300), nullable=True)
     tiktok_url: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    latitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    longitude: Mapped[float | None] = mapped_column(Float, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

@@ -38,7 +38,9 @@ async def ciclo_de_vida(_: FastAPI):
                 text(
                     "ALTER TABLE agency "
                     "ADD COLUMN IF NOT EXISTS facebook_url VARCHAR(300), "
-                    "ADD COLUMN IF NOT EXISTS tiktok_url VARCHAR(300);"
+                    "ADD COLUMN IF NOT EXISTS tiktok_url VARCHAR(300), "
+                    "ADD COLUMN IF NOT EXISTS latitude DOUBLE PRECISION, "
+                    "ADD COLUMN IF NOT EXISTS longitude DOUBLE PRECISION;"
                 )
             )
             await db.execute(
