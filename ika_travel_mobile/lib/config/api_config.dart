@@ -117,10 +117,27 @@ class ApiConfig {
   // Sin él Android lanza `ApiException: 10` porque no puede emitir el idToken.
   // Inyección en build:
   //   flutter run --dart-define=GOOGLE_WEB_CLIENT_ID=xxxx.apps.googleusercontent.com
-  static const String googleWebClientId = String.fromEnvironment(
-    'GOOGLE_WEB_CLIENT_ID',
-    defaultValue: '575307622274-shcaqq8vgqgqitc82rjp43m3ujt7dvg8.apps.googleusercontent.com',
-  );
+  /// Identificador público del cliente OAuth de Google para la web.
+  ///
+  /// Se resuelve a mano en vez de con `defaultValue` por un detalle de Dart
+  /// que dejó el login roto en producción: pasar
+  /// `--dart-define=GOOGLE_WEB_CLIENT_ID=` (vacío) **pisa** el `defaultValue`
+  /// con una cadena vacía, en lugar de ignorarse. El Dockerfile de la web lo
+  /// hacía siempre, aunque la variable no estuviera puesta en Dokploy, así que
+  /// la app compilada se quedaba sin identificador y rechazaba el login antes
+  /// de abrir la ventana de Google. Comprobar aquí el valor vacío hace que un
+  /// despliegue futuro no pueda repetirlo.
+  static const String _googleWebClientIdPorDefecto =
+      '575307622274-shcaqq8vgqgqitc82rjp43m3ujt7dvg8.apps.googleusercontent.com';
+
+  static const String _googleWebClientIdEntorno =
+      String.fromEnvironment('GOOGLE_WEB_CLIENT_ID');
+
+  // Se compara con `== ''` y no con `.isEmpty`: Dart no admite llamadas a
+  // propiedades dentro de una expresión constante.
+  static const String googleWebClientId = _googleWebClientIdEntorno == ''
+      ? _googleWebClientIdPorDefecto
+      : _googleWebClientIdEntorno;
 
   // --- IA & GEMINI ---
   static const String geminiApiKey = String.fromEnvironment(

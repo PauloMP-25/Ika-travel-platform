@@ -98,14 +98,16 @@ RUN set -eu; \
         echo "==> Sin .env: se usan los valores por defecto del Dockerfile"; \
     fi; \
     echo "==> API_URL=${API_URL}"; \
+    DEFINES_EXTRA=""; \
     if [ -n "${GOOGLE_WEB_CLIENT_ID}" ]; then \
         echo "==> GOOGLE_WEB_CLIENT_ID: definido"; \
+        DEFINES_EXTRA="--dart-define=GOOGLE_WEB_CLIENT_ID=${GOOGLE_WEB_CLIENT_ID}"; \
     else \
-        echo "==> GOOGLE_WEB_CLIENT_ID: vacio (se usara el de api_config.dart)"; \
+        echo "==> GOOGLE_WEB_CLIENT_ID: vacio; se usa el de api_config.dart"; \
     fi; \
     flutter build web --release \
         --dart-define=API_URL="${API_URL}" \
-        --dart-define=GOOGLE_WEB_CLIENT_ID="${GOOGLE_WEB_CLIENT_ID}"; \
+        ${DEFINES_EXTRA}; \
     rm -rf /tmp/entorno
 
 # ---------- Etapa 2: servir ----------

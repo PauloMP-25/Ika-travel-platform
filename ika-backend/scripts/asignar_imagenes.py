@@ -28,6 +28,9 @@ from src.modules.catalog.models import Attraction, AttractionImage, Category
 
 # Nombre exacto del atractivo en la base de datos -> sus fotos, en orden.
 # La primera es la portada.
+# Solo formatos que Flutter sabe dibujar: JPEG, PNG, GIF o WebP. Una foto en
+# AVIF o HEIC no da error, simplemente sale el hueco en blanco, que es lo que
+# pasaba con la portada de la Bodega Sotelo.
 FOTOS: dict[str, list[str]] = {
     "Plaza de Armas de Ica": [
         "https://res.cloudinary.com/divad3mq2/image/upload/v1796647655/ika-travel/plaza-de-armas-de-ica/01-captura-de-pantalla-2025-12-13-110534.png",
@@ -55,7 +58,6 @@ FOTOS: dict[str, list[str]] = {
         "https://res.cloudinary.com/divad3mq2/image/upload/v1796647678/ika-travel/palmera-de-las-7-cabezas/03-cachiche-3.jpg",
     ],
     "Bodega y Viñedos Sotelo (Subtanjalla)": [
-        "https://res.cloudinary.com/divad3mq2/image/upload/v1796647679/ika-travel/bodega-y-vinedos-sotelo/01-a0f96988.avif",
         "https://res.cloudinary.com/divad3mq2/image/upload/v1796647680/ika-travel/bodega-y-vinedos-sotelo/02-images.jpg",
         "https://res.cloudinary.com/divad3mq2/image/upload/v1796647681/ika-travel/bodega-y-vinedos-sotelo/03-images-1.jpg",
         "https://res.cloudinary.com/divad3mq2/image/upload/v1796647682/ika-travel/bodega-y-vinedos-sotelo/04-images-2.jpg",
