@@ -8,7 +8,9 @@ import '../config/navegacion_service.dart';
 import '../config/tema.dart';
 import '../config/traducciones_scope.dart';
 import '../models/lugar_modelo.dart';
+import '../models/prestador_servicio_modelo.dart';
 import '../services/lugares_service.dart';
+import '../services/prestadores_service.dart';
 import 'pantalla_detalle.dart';
 import 'pantalla_mas.dart';
 
@@ -41,6 +43,7 @@ class _PantallaMapaState extends State<PantallaMapa>
   AnimationController? _animMovimiento;
 
   List<LugarIca> _lugares = const [];
+  List<PrestadorServicioModel> _agenciasEnMapa = const [];
   List<String> _categorias = const [];
   bool _cargando = true;
   bool _mapaListo = false;
@@ -82,9 +85,13 @@ class _PantallaMapaState extends State<PantallaMapa>
     if (mounted) setState(() => _cargando = true);
     final lugares = await _lugaresService.obtenerLugares(forzarRecarga: forzar);
     final categorias = await _lugaresService.obtenerCategorias();
+    final agencias = await PrestadoresService().buscarPrestadores();
     if (!mounted) return;
     setState(() {
       _lugares = lugares;
+      _agenciasEnMapa = agencias
+          .where((a) => a.latitude != null && a.longitude != null)
+          .toList();
       _categorias = categorias;
       _cargando = false;
     });
@@ -414,6 +421,7 @@ class _PantallaMapaState extends State<PantallaMapa>
         MarkerLayer(
           markers: [
             if (_miUbicacion != null) _marcadorMiUbicacion(_miUbicacion!),
+            for (final ag in _agenciasEnMapa) _marcadorAgencia(ag),
             for (final lugar in visibles) _marcadorLugar(lugar),
           ],
         ),
@@ -456,6 +464,121 @@ class _PantallaMapaState extends State<PantallaMapa>
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Marker _marcadorAgencia(PrestadorServicioModel agencia) {
+    return Marker(
+      point: LatLng(agencia.latitude!, agencia.longitude!),
+      width: 38,
+      height: 38,
+      child: Tooltip(
+        message: 'Agencia DIRCETUR: ${agencia.name}',
+        child: GestureDetector(
+          onTap: () => _mostrarFichaAgenciaMapa(agencia),
+          child: Container(
+            decoration: BoxDecoration(
+              color: const Color(0xFF1B8A5A),
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white, width: 2.5),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.25),
+                  blurRadius: 5,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: const Icon(
+              Icons.storefront_rounded,
+              color: Colors.white,
+              size: 19,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _mostrarFichaAgenciaMapa(PrestadorServicioModel ag) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: TemaApp.tarjeta(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const CircleAvatar(
+                    backgroundColor: Color(0xFF1B8A5A),
+                    child: Icon(Icons.verified_rounded, color: Colors.white),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          ag.name,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: TemaApp.texto(ctx),
+                          ),
+                        ),
+                        Text(
+                          'Agencia Formal DIRCETUR • ${ag.dirceturRegistryNumber ?? 'Validada'}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF1B8A5A),
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              if (ag.ruc != null)
+                Text(
+                  'RUC: ${ag.ruc}',
+                  style: TextStyle(color: TemaApp.textoSecundario(ctx)),
+                ),
+              if (ag.address != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'Dirección: ${ag.address}',
+                  style: TextStyle(color: TemaApp.textoSecundario(ctx)),
+                ),
+              ],
+              if (ag.businessHours != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'Horario: ${ag.businessHours}',
+                  style: TextStyle(color: TemaApp.textoSecundario(ctx)),
+                ),
+              ],
+              if (ag.contactPhone != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'Teléfono: ${ag.contactPhone}',
+                  style: TextStyle(color: TemaApp.textoSecundario(ctx)),
+                ),
+              ],
+              const SizedBox(height: 10),
+            ],
+          ),
         ),
       ),
     );
