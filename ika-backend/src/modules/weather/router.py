@@ -152,6 +152,7 @@ async def recomendacion_por_atractivo(
     estilo: str | None = Query(None),
     presupuesto: str | None = Query(None),
     compania: str | None = Query(None),
+    idioma: str | None = Query(None, description="Idioma de salida: es, en, ja, zh"),
     usuario_opcional: User | None = Depends(obtener_usuario_opcional),
     db: AsyncSession = Depends(obtener_bd),
 ) -> RecomendacionResponse | None:
@@ -161,7 +162,7 @@ async def recomendacion_por_atractivo(
         for p in usuario_opcional.preferences:
             if p not in prefs_finales:
                 prefs_finales.append(p)
-    idioma = usuario_opcional.preferred_language if usuario_opcional else "es"
+    idioma_final = idioma or (usuario_opcional.preferred_language if usuario_opcional else "es")
     return await service.recomendacion_para_atractivo(
         db,
         atractivo_id=attraction_id,
@@ -169,7 +170,7 @@ async def recomendacion_por_atractivo(
         estilo=estilo,
         presupuesto=presupuesto,
         compania=compania,
-        idioma=idioma,
+        idioma=idioma_final,
     )
 
 

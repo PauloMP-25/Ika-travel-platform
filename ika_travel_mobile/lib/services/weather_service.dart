@@ -317,11 +317,13 @@ class WeatherService {
     try {
       final user = AuthService().usuarioActual;
       final prefs = PreferenciasService();
-      final queryParams = <String, String>{};
+      final queryParams = <String, dynamic>{
+        'idioma': idiomaActivo.value.languageCode,
+      };
 
       final intereses = prefs.clavesDePerfil;
       if (intereses.isNotEmpty) {
-        queryParams['preferencias'] = intereses.first;
+        queryParams['preferencias'] = intereses;
       }
       if (prefs.estilo.isNotEmpty) {
         queryParams['estilo'] = prefs.estilo;
@@ -334,7 +336,7 @@ class WeatherService {
       }
 
       final uri = Uri.parse('${ApiConfig.recommendations}/$atractivoId').replace(
-        queryParameters: queryParams.isNotEmpty ? queryParams : null,
+        queryParameters: queryParams,
       );
 
       final headers = Map<String, String>.from(ApiConfig.defaultHeaders);

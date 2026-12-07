@@ -137,16 +137,20 @@ Genera la recomendación estructurada para el turista en {idioma_nombre}:
 
     bloque_seguridad_horaria = ""
     if seguridad_horaria:
+        hora_ica = seguridad_horaria.get("hora_actual_ica") or "Hora local de Ica"
         es_manana = seguridad_horaria.get("es_planificacion_manana", False)
         hora_sug = seguridad_horaria.get("hora_sugerida") or "Horario regular de apertura"
         just_seg = seguridad_horaria.get("justificacion_seguridad") or ""
         just_clima_m = seguridad_horaria.get("justificacion_climatica_manana") or ""
         normativa = seguridad_horaria.get("normativa_oficial") or "DIRCETUR Ica"
+        restricciones = seguridad_horaria.get("restricciones_actividad") or "Sin restricciones adicionales"
         bloque_seguridad_horaria = f"""
 <seguridad_horaria_oficial>
+- Hora actual en Ica (America/Lima): {hora_ica}
 - Modo planificación para mañana (es noche o fuera de horario): {"SÍ" if es_manana else "NO"}
 - Hora sugerida de salida / visita: {hora_sug}
 - Normativa oficial aplicable: {normativa}
+- Restricciones y recomendación oficial de la actividad elegida: {restricciones}
 - Motivo de seguridad horaria: {just_seg}
 - Proyección climática mañana (si aplica): {just_clima_m}
 </seguridad_horaria_oficial>

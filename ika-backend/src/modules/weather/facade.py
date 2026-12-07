@@ -111,17 +111,22 @@ class WeatherRecommendationFacade:
         # 6. Evaluación de seguridad temporal (noche / madrugada / horarios DIRCETUR)
         #    Se evalúa ANTES de enviar el prompt a Gemini para que la IA reciba el
         #    contexto horario y el pronóstico del día siguiente en una sola llamada.
+        from zoneinfo import ZoneInfo
+
+        hora_ica = datetime.now(ZoneInfo("America/Lima")).strftime("%H:%M")
         eval_seg = evaluar_seguridad_temporal(
             slugs_categorias=slugs_categorias,
             nombre_atractivo=atractivo.name,
             horas_pronostico=horas_pronostico or [],
         )
         seguridad_horaria_ctx = {
+            "hora_actual_ica": hora_ica,
             "es_planificacion_manana": eval_seg.es_planificacion_manana,
             "hora_sugerida": eval_seg.hora_sugerida,
             "justificacion_seguridad": eval_seg.justificacion_seguridad,
             "justificacion_climatica_manana": eval_seg.justificacion_climatica_manana,
             "normativa_oficial": eval_seg.normativa_oficial,
+            "restricciones_actividad": atractivo.official_recommendation or "",
         }
 
         pronostico_manana_ctx = None

@@ -7,7 +7,7 @@ import '../config/traducciones_scope.dart';
 import '../services/auth_service.dart';
 import '../services/preferencias_service.dart';
 import '../widgets/modal_preferencias.dart';
-import 'pantalla_admin_dircetur.dart';
+import 'admin/pantalla_admin.dart';
 import 'pantalla_inicio.dart';
 import 'pantalla_actividades.dart';
 import 'pantalla_pronostico.dart';
@@ -52,7 +52,7 @@ class _MainScaffoldState extends State<MainScaffold> {
   Widget build(BuildContext context) {
     final rol = AuthService().usuarioActual?.role.toLowerCase() ?? 'tourist';
     if (rol == 'dircetur_admin' || rol == 'admin') {
-      return const PantallaAdminDircetur(esPantallaPrincipal: true);
+      return const PantallaAdmin();
     }
 
     final List<Widget> pantallas = [
