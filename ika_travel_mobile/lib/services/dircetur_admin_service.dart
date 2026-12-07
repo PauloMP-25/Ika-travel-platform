@@ -7,6 +7,23 @@ import '../config/api_config.dart';
 import 'auth_service.dart';
 
 class DirceturAdminService {
+  /// Credenciales para los endpoints administrativos del catálogo.
+  ///
+  /// Van las dos: la clave de servicio y, si hay sesión, el JWT de la cuenta
+  /// DIRCETUR. El servidor acepta cualquiera de las dos, y la que de verdad
+  /// funciona desde el teléfono es el JWT: la clave que la app lleva escrita
+  /// no coincide con la de producción (responde 403), y no se puede poner la
+  /// real porque un APK se abre y esa clave da acceso a todo el catálogo.
+  Map<String, String> get _cabeceras {
+    final token = AuthService().usuarioActual?.token;
+    final hayToken =
+        token != null && token.isNotEmpty && !token.startsWith('jwt_offline');
+    return {
+      ...ApiConfig.adminHeaders,
+      if (hayToken) 'Authorization': 'Bearer $token',
+    };
+  }
+
   // --- ATRACTIVOS ---
 
   Future<List<dynamic>> listarAtractivos() async {
@@ -24,7 +41,7 @@ class DirceturAdminService {
   Future<bool> crearAtractivo(Map<String, dynamic> data) async {
     final resp = await http.post(
       Uri.parse('${ApiConfig.baseUrl}/api/v1/catalog/admin/attractions'),
-      headers: ApiConfig.adminHeaders,
+      headers: _cabeceras,
       body: jsonEncode(data),
     );
     return resp.statusCode == 201;
@@ -33,7 +50,7 @@ class DirceturAdminService {
   Future<bool> actualizarAtractivo(String id, Map<String, dynamic> data) async {
     final resp = await http.put(
       Uri.parse('${ApiConfig.baseUrl}/api/v1/catalog/admin/attractions/$id'),
-      headers: ApiConfig.adminHeaders,
+      headers: _cabeceras,
       body: jsonEncode(data),
     );
     return resp.statusCode == 200;
@@ -42,9 +59,42 @@ class DirceturAdminService {
   Future<bool> eliminarAtractivo(String id) async {
     final resp = await http.delete(
       Uri.parse('${ApiConfig.baseUrl}/api/v1/catalog/admin/attractions/$id'),
-      headers: ApiConfig.adminHeaders,
+      headers: _cabeceras,
     );
     return resp.statusCode == 204;
+  }
+
+  /// Categorías del catálogo, con su nombre visible y su `slug`.
+  ///
+  /// La ficha guarda `category_slugs`, pero a la funcionaria hay que
+  /// mostrarle el nombre ("Gastronomía y vino"), no el slug. Esta lista hace
+  /// de puente entre ambos.
+  Future<List<({String nombre, String slug})>> listarCategorias() async {
+    try {
+      final resp = await http
+          .get(
+            Uri.parse('${ApiConfig.baseUrl}/api/v1/catalog/categories'),
+            headers: ApiConfig.defaultHeaders,
+          )
+          .timeout(const Duration(seconds: 12));
+      if (resp.statusCode == 200) {
+        final data = jsonDecode(utf8.decode(resp.bodyBytes));
+        if (data is List) {
+          return data
+              .whereType<Map<String, dynamic>>()
+              .map((c) => (
+                    nombre: c['name']?.toString() ?? '',
+                    slug: c['slug']?.toString() ?? '',
+                  ))
+              .where((c) => c.slug.isNotEmpty)
+              .toList();
+        }
+      }
+      debugPrint('[DirceturAdmin] Categorías respondió ${resp.statusCode}.');
+    } catch (e) {
+      debugPrint('[DirceturAdmin] Error al listar categorías: $e');
+    }
+    return [];
   }
 
   // --- AGENCIAS ---
@@ -63,7 +113,7 @@ class DirceturAdminService {
   Future<bool> crearAgencia(Map<String, dynamic> data) async {
     final resp = await http.post(
       Uri.parse(ApiConfig.adminAgencies),
-      headers: ApiConfig.adminHeaders,
+      headers: _cabeceras,
       body: jsonEncode(data),
     );
     return resp.statusCode == 201;
@@ -72,7 +122,7 @@ class DirceturAdminService {
   Future<bool> actualizarAgencia(String id, Map<String, dynamic> data) async {
     final resp = await http.put(
       Uri.parse('${ApiConfig.baseUrl}/api/v1/catalog/admin/agencies/$id'),
-      headers: ApiConfig.adminHeaders,
+      headers: _cabeceras,
       body: jsonEncode(data),
     );
     return resp.statusCode == 200;
@@ -81,9 +131,55 @@ class DirceturAdminService {
   Future<bool> eliminarAgencia(String id) async {
     final resp = await http.delete(
       Uri.parse('${ApiConfig.baseUrl}/api/v1/catalog/admin/agencies/$id'),
-      headers: ApiConfig.adminHeaders,
+      headers: _cabeceras,
     );
     return resp.statusCode == 204;
+  }
+
+  /// Marca una agencia como validada en el padrón DIRCETUR (RN-01).
+  ///
+  /// Es la función propia del rol: la app solo muestra al turista los
+  /// prestadores con `is_validated`, así que validar o revocar aquí decide
+  /// qué servicios se consideran formales.
+  Future<bool> validarAgencia(String id) async {
+    try {
+      final resp = await http
+          .post(Uri.parse(ApiConfig.adminValidateAgency(id)),
+              headers: _cabeceras)
+          .timeout(const Duration(seconds: 12));
+      return resp.statusCode == 200 || resp.statusCode == 204;
+    } catch (e) {
+      debugPrint('[DirceturAdmin] Error al validar la agencia: $e');
+      return false;
+    }
+  }
+
+  /// Retira la validación de una agencia: deja de aparecer como formal.
+  Future<bool> revocarAgencia(String id) async {
+    try {
+      final resp = await http
+          .post(Uri.parse(ApiConfig.adminRevokeAgency(id)),
+              headers: _cabeceras)
+          .timeout(const Duration(seconds: 12));
+      return resp.statusCode == 200 || resp.statusCode == 204;
+    } catch (e) {
+      debugPrint('[DirceturAdmin] Error al revocar la agencia: $e');
+      return false;
+    }
+  }
+
+  /// Lanza la sincronización con el padrón oficial de DIRCETUR.
+  Future<bool> sincronizarPadron() async {
+    try {
+      final resp = await http
+          .post(Uri.parse(ApiConfig.adminSyncDircetur),
+              headers: _cabeceras)
+          .timeout(const Duration(seconds: 30));
+      return resp.statusCode == 200 || resp.statusCode == 202;
+    } catch (e) {
+      debugPrint('[DirceturAdmin] Error al sincronizar el padrón: $e');
+      return false;
+    }
   }
 
   // --- REPORTES DE INCIDENCIA (DIRCETUR) ---

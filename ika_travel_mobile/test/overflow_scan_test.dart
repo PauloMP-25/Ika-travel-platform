@@ -27,6 +27,13 @@ import 'package:ika_travel_mobile/screens/pantalla_mas.dart';
 import 'package:ika_travel_mobile/screens/pantalla_detalle.dart';
 import 'package:ika_travel_mobile/screens/pantalla_detalle_dia.dart';
 import 'package:ika_travel_mobile/screens/pantalla_configuracion.dart';
+import 'package:ika_travel_mobile/screens/admin/admin_alertas.dart';
+import 'package:ika_travel_mobile/screens/admin/admin_catalogo.dart';
+import 'package:ika_travel_mobile/screens/admin/admin_clima.dart';
+import 'package:ika_travel_mobile/screens/admin/admin_configuracion.dart';
+import 'package:ika_travel_mobile/screens/admin/admin_operadores.dart';
+import 'package:ika_travel_mobile/screens/admin/admin_resumen.dart';
+import 'package:ika_travel_mobile/screens/admin/pantalla_admin.dart';
 import 'package:ika_travel_mobile/models/usuario_modelo.dart';
 import 'package:ika_travel_mobile/services/alertas_service.dart';
 import 'package:ika_travel_mobile/services/auth_service.dart';
@@ -49,6 +56,14 @@ Map<String, Widget> construirPantallas() => <String, Widget>{
       'Mas': const PantallaMas(),
       'Configuracion': const PantallaConfiguracion(),
       'Detalle': PantallaDetalle(lugar: LugaresMock.lugares.first),
+      // Panel de administración (diseño de Figma adaptado al teléfono).
+      'AdminPanel': const PantallaAdmin(),
+      'AdminResumen': const AdminResumen(),
+      'AdminCatalogo': const AdminCatalogo(),
+      'AdminOperadores': const AdminOperadores(),
+      'AdminClima': const AdminClima(),
+      'AdminAlertas': const AdminAlertas(),
+      'AdminConfiguracion': const AdminConfiguracion(),
       'DetalleDia': const PantallaDetalleDia(
         tituloActividad: 'Clima en Ica hoy',
         imagenActividad: 'assets/images/carrusel_1_huacachina.jpg',
@@ -69,7 +84,7 @@ Future<List<String>> _capturarDesbordes(
     if (!s.contains('overflowed')) return;
     final px = RegExp(r'overflowed by ([\d.]+) pixels').firstMatch(s);
     if (px != null && (double.tryParse(px.group(1)!) ?? 1) < 1) return;
-    final m = RegExp(r'(pantalla|modal|dialogo)_[a-z_]+\.dart:\d+:\d+')
+    final m = RegExp(r'[a-z_]+\.dart:\d+:\d+')
         .firstMatch(d.toString());
     hallazgos.add('${s.split('\n').first}  →  ${m?.group(0) ?? '¿ubicación?'}');
   };

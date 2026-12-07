@@ -1,0 +1,316 @@
+import 'package:flutter/material.dart';
+
+import '../../services/dircetur_admin_service.dart';
+import 'tema_admin.dart';
+import 'widgets_admin.dart';
+
+/// Operadores y prestadores formalizados.
+///
+/// Es la función propia del rol DIRCETUR: la app del turista solo muestra
+/// como formales a los prestadores con `is_validated`, así que validar o
+/// revocar aquí decide qué servicios se consideran legales de cara al
+/// visitante (RN-01).
+class AdminOperadores extends StatefulWidget {
+  const AdminOperadores({super.key});
+
+  @override
+  State<AdminOperadores> createState() => _AdminOperadoresState();
+}
+
+class _AdminOperadoresState extends State<AdminOperadores> {
+  final _admin = DirceturAdminService();
+
+  bool _cargando = true;
+  bool _sincronizando = false;
+  List<dynamic> _agencias = const [];
+  String _filtro = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _cargar();
+  }
+
+  Future<void> _cargar() async {
+    setState(() => _cargando = true);
+    final agencias = await _admin.listarAgencias();
+    if (!mounted) return;
+    setState(() {
+      _agencias = agencias;
+      _cargando = false;
+    });
+  }
+
+  List<dynamic> get _filtradas {
+    if (_filtro.isEmpty) return _agencias;
+    final validadas = _filtro == 'validadas';
+    return _agencias.where((a) {
+      if (a is! Map) return false;
+      return (a['is_validated'] == true) == validadas;
+    }).toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_cargando) {
+      return const Center(
+        child: CircularProgressIndicator(color: TemaAdmin.naranja),
+      );
+    }
+
+    final validadas =
+        _agencias.where((a) => a is Map && a['is_validated'] == true).length;
+    final lista = _filtradas;
+
+    return RefreshIndicator(
+      color: TemaAdmin.naranja,
+      onRefresh: _cargar,
+      child: ListView(
+        padding: const EdgeInsets.only(bottom: 28),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Prestadores formalizados',
+                  style: TemaAdmin.tituloSeccion,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '$validadas de ${_agencias.length} validados en el padrón. '
+                  'Solo los validados aparecen como formales en la app.',
+                  style: TemaAdmin.subtituloPantalla,
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: _sincronizando
+                      ? const Center(
+                          child: Padding(
+                            padding: EdgeInsets.all(8),
+                            child: SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.4,
+                                color: TemaAdmin.naranja,
+                              ),
+                            ),
+                          ),
+                        )
+                      : BotonAdminSecundario(
+                          texto: 'Sincronizar con el padrón DIRCETUR',
+                          icono: Icons.sync_rounded,
+                          onTap: _sincronizar,
+                        ),
+                ),
+              ],
+            ),
+          ),
+          _filtros(),
+          const SizedBox(height: 12),
+          if (lista.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(32),
+              child: Center(
+                child: Text(
+                  'No hay prestadores que mostrar. Si esperabas verlos, '
+                  'revisa que tu sesión tenga rol de administrador.',
+                  textAlign: TextAlign.center,
+                  style: TemaAdmin.etiqueta,
+                ),
+              ),
+            )
+          else
+            ...lista.map(_tarjeta),
+        ],
+      ),
+    );
+  }
+
+  Widget _filtros() {
+    const opciones = {
+      '': 'Todos',
+      'validadas': 'Validados',
+      'pendientes': 'Sin validar',
+    };
+    return SizedBox(
+      height: 34,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        children: opciones.entries.map((e) {
+          final activo = _filtro == e.key;
+          return Padding(
+            padding: const EdgeInsets.only(right: 7),
+            child: GestureDetector(
+              onTap: () => setState(() => _filtro = e.key),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+                decoration: BoxDecoration(
+                  color: activo ? TemaAdmin.naranja : TemaAdmin.tarjeta,
+                  borderRadius: BorderRadius.circular(TemaAdmin.radioChip),
+                  border: Border.all(
+                    color: activo ? TemaAdmin.naranja : TemaAdmin.borde,
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  e.value,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: activo ? FontWeight.w700 : FontWeight.w500,
+                    color: activo ? Colors.white : TemaAdmin.texto,
+                  ),
+                ),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  Widget _tarjeta(dynamic bruto) {
+    if (bruto is! Map) return const SizedBox.shrink();
+    final id = bruto['id']?.toString() ?? '';
+    final nombre = bruto['name']?.toString() ?? 'Sin nombre';
+    final ruc = bruto['ruc']?.toString() ?? '';
+    final validada = bruto['is_validated'] == true;
+    final telefono = bruto['phone']?.toString() ?? '';
+    final distrito = bruto['district']?.toString() ?? '';
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      decoration: TemaAdmin.decoracionTarjeta,
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  nombre,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: TemaAdmin.texto,
+                    height: 1.25,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              validada
+                  ? DistintivoAdmin.exito('Validado')
+                  : DistintivoAdmin.aviso('Sin validar'),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              if (ruc.isNotEmpty)
+                DistintivoAdmin.neutro('RUC $ruc',
+                    icono: Icons.badge_outlined),
+              if (distrito.isNotEmpty)
+                DistintivoAdmin.neutro(distrito,
+                    icono: Icons.place_outlined),
+              if (telefono.isNotEmpty)
+                DistintivoAdmin.neutro(telefono,
+                    icono: Icons.phone_outlined),
+            ],
+          ),
+          const SizedBox(height: 11),
+          SizedBox(
+            width: double.infinity,
+            child: validada
+                ? BotonAdminSecundario(
+                    texto: 'Revocar validación',
+                    icono: Icons.block_rounded,
+                    onTap: () => _cambiar(id, nombre, validar: false),
+                  )
+                : BotonAdmin(
+                    texto: 'Validar en el padrón',
+                    icono: Icons.verified_outlined,
+                    color: TemaAdmin.verde,
+                    onTap: () => _cambiar(id, nombre, validar: true),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _cambiar(String id, String nombre,
+      {required bool validar}) async {
+    if (id.isEmpty) return;
+
+    // Revocar deja de mostrar al prestador como formal en la app del
+    // turista, así que se confirma antes.
+    if (!validar) {
+      final seguro = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Revocar validación'),
+          content: Text(
+            '«$nombre» dejará de aparecer como prestador formal en la app '
+            'del turista. ¿Continuar?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancelar'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              style: TextButton.styleFrom(foregroundColor: TemaAdmin.rojo),
+              child: const Text('Revocar'),
+            ),
+          ],
+        ),
+      );
+      if (seguro != true) return;
+    }
+
+    final ok = validar
+        ? await _admin.validarAgencia(id)
+        : await _admin.revocarAgencia(id);
+    if (!mounted) return;
+    _avisar(
+      ok
+          ? (validar ? 'Prestador validado.' : 'Validación revocada.')
+          : 'El servidor rechazó el cambio. Revisa la clave de administrador.',
+      error: !ok,
+    );
+    if (ok) _cargar();
+  }
+
+  Future<void> _sincronizar() async {
+    setState(() => _sincronizando = true);
+    final ok = await _admin.sincronizarPadron();
+    if (!mounted) return;
+    setState(() => _sincronizando = false);
+    _avisar(
+      ok
+          ? 'Padrón sincronizado.'
+          : 'No se pudo sincronizar con el padrón DIRCETUR.',
+      error: !ok,
+    );
+    if (ok) _cargar();
+  }
+
+  void _avisar(String texto, {bool error = false}) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: error ? TemaAdmin.rojo : TemaAdmin.verde,
+        content: Text(texto),
+      ),
+    );
+  }
+}

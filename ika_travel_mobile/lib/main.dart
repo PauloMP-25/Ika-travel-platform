@@ -14,6 +14,7 @@ import 'config/traducciones_scope.dart';
 import 'models/usuario_modelo.dart';
 import 'screens/main_scaffold.dart';
 import 'screens/pantalla_bienvenida.dart';
+import 'screens/admin/pantalla_admin.dart';
 import 'screens/pantalla_permisos.dart';
 import 'services/auth_service.dart';
 import 'services/preferencias_service.dart';
@@ -93,7 +94,11 @@ class IkaTravelApp extends StatelessWidget {
 /// 2. Con sesión y sin permisos aceptados → pantalla de permisos. Pedirlos
 ///    recién aquí tiene sentido: el usuario ya sabe qué es la app y entiende
 ///    para qué le pedimos su ubicación.
-/// 3. Con sesión y permisos → la app.
+/// 3. Con sesión de **administrador DIRCETUR** → el panel de fiscalización,
+///    y nada más: ese rol no usa la app de turista, así que no ve pestañas,
+///    ni botón SOS, ni cuestionario de gustos, ni se le piden permisos de
+///    ubicación o micrófono, que no necesita.
+/// 4. Con sesión de turista y permisos → la app.
 class _GateArranque extends StatefulWidget {
   const _GateArranque();
 
@@ -110,6 +115,9 @@ class _GateArranqueState extends State<_GateArranque> {
       valueListenable: AuthService().usuarioNotifier,
       builder: (context, usuario, _) {
         if (usuario == null) return const PantallaBienvenida();
+
+        // El rol de fiscalización entra directo a su panel.
+        if (usuario.esAdminDircetur) return const PantallaAdmin();
 
         // En web no hay permisos del sistema que pedir: el navegador los
         // pide solo (ubicación, micrófono) la primera vez que se usan, y

@@ -11,6 +11,18 @@ class UsuarioModelo {
   final String? token;
   final bool esInvitado;
 
+  /// Cuenta de fiscalización DIRCETUR.
+  ///
+  /// Un único lugar decide quién es administrador: el arranque de la app, la
+  /// pantalla de login y la de ajustes preguntan aquí. Si cada una lo
+  /// resolviera por su cuenta, bastaría con olvidar una para que el rol
+  /// terminara viendo la app de turista, que es justo lo que pasaba.
+  /// Se mira el rol, nunca el correo: una cuenta nueva con ese rol entra igual.
+  bool get esAdminDircetur {
+    final r = role.toLowerCase();
+    return r == 'dircetur_admin' || r == 'admin';
+  }
+
   const UsuarioModelo({
     required this.id,
     required this.email,

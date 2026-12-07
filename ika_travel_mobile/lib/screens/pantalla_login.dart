@@ -5,6 +5,7 @@ import '../config/colores_tema.dart';
 import '../config/tema.dart';
 import '../config/traducciones_scope.dart';
 import '../services/auth_service.dart';
+import 'admin/pantalla_admin.dart';
 import 'main_scaffold.dart';
 import 'pantalla_registro.dart';
 
@@ -115,6 +116,24 @@ class _PantallaLoginState extends State<PantallaLogin> {
   }
 
   Future<void> _verificarPermisosYEntrar() async {
+    // La cuenta de fiscalización entra directo a su panel. Se corta antes de
+    // tocar el GPS a propósito: ese rol no recorre Ica, no usa el mapa ni el
+    // SOS, así que pedirle la ubicación sería pedir un permiso que nunca va a
+    // usar. Sin este corte el login empujaba MainScaffold (la app de turista)
+    // para todos y el panel solo se alcanzaba escondido desde Ajustes.
+    if (AuthService().usuarioActual?.esAdminDircetur ?? false) {
+      if (!mounted) return;
+      // Se limpia toda la pila, también cuando el login se abrió como modal
+      // desde la app de turista: si solo se cerrara el modal, el panel
+      // quedaría debajo de pantallas que ese rol no debe ver.
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => const PantallaAdmin()),
+        (_) => false,
+      );
+      return;
+    }
+
     bool gpsActivo = await Geolocator.isLocationServiceEnabled();
     if (!gpsActivo && mounted) {
       await showDialog<bool>(
