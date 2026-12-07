@@ -114,24 +114,40 @@ class _PantallaAdminState extends State<PantallaAdmin> {
     );
   }
 
-  Widget _logo(double lado) => Container(
-        width: lado,
-        height: lado,
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [TemaAdmin.naranja, Color(0xFFFFB300)],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          borderRadius: BorderRadius.circular(lado * 0.28),
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          'Ica',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: lado * 0.42,
-            fontWeight: FontWeight.w800,
+  /// Logo de Ika Travel, el mismo de la bienvenida y del login.
+  ///
+  /// Se usa el archivo empaquetado en la app y no una direccion de internet:
+  /// el panel tiene que verse igual cuando la conexion falla, y una marca que
+  /// a veces aparece y a veces no es peor que ninguna.
+  Widget _logo(double lado) => ClipRRect(
+        borderRadius: BorderRadius.circular(lado * 0.28),
+        child: Image.asset(
+          'assets/images/logo_ika.png',
+          width: lado,
+          height: lado,
+          fit: BoxFit.cover,
+          // Si el archivo faltara, antes que un hueco se deja el recuadro
+          // naranja que habia aqui.
+          errorBuilder: (_, __, ___) => Container(
+            width: lado,
+            height: lado,
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [TemaAdmin.naranja, Color(0xFFFFB300)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(lado * 0.28),
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              'Ica',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: lado * 0.42,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
           ),
         ),
       );
