@@ -28,6 +28,30 @@ async def ciclo_de_vida(_: FastAPI):
 
     validar_pepper_configurado()
 
+    # Asegurar columnas nuevas de forma idempotente al arranque (compatibilidad VPS/Dokploy)
+    try:
+        from sqlalchemy import text
+        from src.core.database import SesionAsincronaLocal
+
+        async with SesionAsincronaLocal() as db:
+            await db.execute(
+                text(
+                    "ALTER TABLE agency "
+                    "ADD COLUMN IF NOT EXISTS facebook_url VARCHAR(300), "
+                    "ADD COLUMN IF NOT EXISTS tiktok_url VARCHAR(300);"
+                )
+            )
+            await db.execute(
+                text(
+                    "ALTER TABLE users "
+                    "ADD COLUMN IF NOT EXISTS is_verified BOOLEAN NOT NULL DEFAULT true;"
+                )
+            )
+            await db.commit()
+    except Exception as exc:
+        import logging
+        logging.getLogger(__name__).warning("No se pudo verificar esquema incremental al arranque: %s", exc)
+
     # Tarea inicial del backend al encenderse:
     # Extrae en vivo los datos climáticos desde las 3 APIs (Open-Meteo, OWM, WeatherAPI),
     # imprime en consola la matriz comparativa de dimensiones, genera alertas y pre-calcula
