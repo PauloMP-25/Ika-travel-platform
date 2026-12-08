@@ -23,6 +23,7 @@ class _AdminClimaState extends State<AdminClima> {
   final _clima = WeatherService();
 
   bool _cargando = true;
+  bool _cargandoPronostico = false;
   List<dynamic> _dias = const [];
   List<String> _destinos = const [];
   int _destino = 0;
@@ -35,24 +36,48 @@ class _AdminClimaState extends State<AdminClima> {
 
   Future<void> _cargar() async {
     setState(() => _cargando = true);
-    List<dynamic> dias = const [];
-    try {
-      // El endpoint devuelve {destino, horas, dias}; aquí interesan los días.
-      final p = await _clima.obtenerPronostico();
-      final lista = p?['dias'];
-      if (lista is List) dias = lista;
-    } catch (_) {}
-
     final lugares = await LugaresService().obtenerLugares();
     final nombres = lugares.isEmpty
         ? LugaresMock.lugares.map((l) => l.nombre).toList()
         : lugares.map((l) => l.nombre).toList();
+    final listaDestinos = nombres.take(6).toList();
+    final indiceValido =
+        listaDestinos.isEmpty ? 0 : _destino.clamp(0, listaDestinos.length - 1);
+    final destinoActual =
+        listaDestinos.isEmpty ? null : listaDestinos[indiceValido];
+
+    List<dynamic> dias = const [];
+    try {
+      final p = await _clima.obtenerPronostico(destino: destinoActual);
+      final lista = p?['dias'];
+      if (lista is List) dias = lista;
+    } catch (_) {}
 
     if (!mounted) return;
     setState(() {
       _dias = dias;
-      _destinos = nombres.take(5).toList();
+      _destinos = listaDestinos;
+      _destino = indiceValido;
       _cargando = false;
+    });
+  }
+
+  Future<void> _seleccionarDestino(int indice) async {
+    if (indice == _destino || indice < 0 || indice >= _destinos.length) return;
+    setState(() {
+      _destino = indice;
+      _cargandoPronostico = true;
+    });
+    List<dynamic> dias = const [];
+    try {
+      final p = await _clima.obtenerPronostico(destino: _destinos[indice]);
+      final lista = p?['dias'];
+      if (lista is List) dias = lista;
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() {
+      if (dias.isNotEmpty) _dias = dias;
+      _cargandoPronostico = false;
     });
   }
 
@@ -113,7 +138,7 @@ class _AdminClimaState extends State<AdminClima> {
         itemBuilder: (context, i) {
           final activo = i == _destino;
           return GestureDetector(
-            onTap: () => setState(() => _destino = i),
+            onTap: () => _seleccionarDestino(i),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
               decoration: BoxDecoration(
@@ -154,9 +179,16 @@ class _AdminClimaState extends State<AdminClima> {
       titulo: 'Pronóstico de 7 días',
       bajada: _destinos.isEmpty ? null : _destinos[_destino],
       relleno: const EdgeInsets.fromLTRB(14, 14, 14, 6),
-      hijo: Column(
-        children: _dias.take(7).map(_filaDia).toList(),
-      ),
+      hijo: _cargandoPronostico
+          ? const Padding(
+              padding: EdgeInsets.symmetric(vertical: 20),
+              child: Center(
+                child: CircularProgressIndicator(color: TemaAdmin.naranja),
+              ),
+            )
+          : Column(
+              children: _dias.take(7).map(_filaDia).toList(),
+            ),
     );
   }
 

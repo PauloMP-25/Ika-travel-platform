@@ -45,7 +45,7 @@ class _PantallaAdminDirceturState extends State<PantallaAdminDircetur> {
     try {
       final analitica = await _adminService.obtenerResumenAnalitica();
       final atr = await _adminService.listarAtractivos();
-      final ags = await _adminService.listarAgencias();
+      final ags = await _adminService.listarAgenciasAdmin();
       final reps = await _adminService.listarReportes();
 
       if (!mounted) return;

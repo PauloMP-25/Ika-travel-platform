@@ -492,13 +492,58 @@ def _a_recomendacion_response(
     )
 
 
+def _ajuste_horario_ica(
+    *,
+    nombre_atractivo: str,
+    codigo_perfil: str,
+    hora_lima: int,
+    uv: float,
+) -> float:
+    """Ajuste suave (-0.12 a +0.06) según la hora real de Ica (UTC-5) para diversificar
+    el destino principal de acuerdo al momento del día y evitar que siempre gane el mismo."""
+    if 6 <= hora_lima < 11:
+        # Mañana: favorece marina/Paracas, arqueología y naturaleza
+        if codigo_perfil in {"naturaleza_marina", "arqueologia_misterio"}:
+            return 0.06
+        if codigo_perfil == "cultura_historia":
+            return 0.03
+        return 0.0
+    if 11 <= hora_lima < 15:
+        # Mediodía (sol fuerte / UV alto): favorece bodegas techadas, enoturismo y cultura
+        if codigo_perfil in {"enoturismo_gastronomia", "cultura_historia"}:
+            return 0.06
+        if uv >= 9 and codigo_perfil in {"aventura_desierto", "naturaleza_marina"}:
+            return -0.06
+        return 0.0
+    if 15 <= hora_lima < 19:
+        # Tarde: ideal para dunas, oasis, cañones y atardeceres
+        if codigo_perfil in {"aventura_desierto", "enoturismo_gastronomia"}:
+            return 0.05
+        if codigo_perfil == "arqueologia_misterio":
+            return 0.02
+        return 0.0
+    # Noche (19:00 - 05:59): penaliza destinos estrictamente diurnos, favorece urbano/cultura/oasis
+    if _es_solo_diurno(nombre_atractivo, codigo_perfil):
+        return -0.18
+    if codigo_perfil in {"cultura_historia", "enoturismo_gastronomia"}:
+        return 0.05
+    return 0.0
+
+
 async def listar_recomendaciones(
     db: AsyncSession, preferencias_usuario: list[str] | None = None
 ) -> list[RecomendacionResponse]:
-    recomendaciones: list[RecomendacionResponse] = []
+    import hashlib
+
+    ahora_lima = datetime.now(tz=timezone(timedelta(hours=-5)))
+    hora_lima = ahora_lima.hour
+    semilla_dia_franja = f"{ahora_lima.strftime('%Y-%m-%d')}:{hora_lima // 3}"
+
+    recomendaciones_con_orden: list[tuple[float, str, RecomendacionResponse]] = []
     for atractivo in await _atractivos_activos(db):
         clima = await get_fresh_snapshot(db, ubicacion_de_atractivo(atractivo))
         slugs = [c.slug for c in atractivo.categories]
+        perfil_pertur = rules.seleccionar_perfil(slugs, atractivo.name)
         estrategia = RecommendationStrategyFactory.obtener_estrategia(
             preferencias_turista=preferencias_usuario,
             categoria_principal=slugs[0] if slugs else "general",
@@ -508,7 +553,16 @@ async def listar_recomendaciones(
         ajuste_clima = estrategia.calcular_ajuste_climatico(
             clima.temperatura_actual, clima.velocidad_viento, clima.indice_uv
         )
-        score_combinado = min(1.0, (resultado.score * 0.8 + afinidad) * ajuste_clima)
+        ajuste_hora = _ajuste_horario_ica(
+            nombre_atractivo=atractivo.name,
+            codigo_perfil=perfil_pertur.codigo_categoria,
+            hora_lima=hora_lima,
+            uv=clima.indice_uv,
+        )
+        score_combinado = max(
+            0.0,
+            min(1.0, (resultado.score * 0.8 + afinidad) * ajuste_clima + ajuste_hora),
+        )
 
         alertas = rules.evaluar_alertas(
             temperatura=clima.temperatura_actual,
@@ -530,8 +584,16 @@ async def listar_recomendaciones(
             perfil=resultado.perfil,
             afinidad_preferencia=afinidad,
         )
-        recomendaciones.append(_a_recomendacion_response(atractivo, res_eval))
-    return sorted(recomendaciones, key=lambda r: r.score, reverse=True)
+        # Desempate determinista por fecha + franja de 3h para que destinos igualmente
+        # óptimos roten de forma justa y no gane siempre el primer registro de la BD.
+        clave_desempate = hashlib.sha256(
+            f"{semilla_dia_franja}|{atractivo.name}".encode("utf-8")
+        ).hexdigest()[:8]
+        recomendaciones_con_orden.append(
+            (res_eval.score, clave_desempate, _a_recomendacion_response(atractivo, res_eval))
+        )
+    recomendaciones_con_orden.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    return [item[2] for item in recomendaciones_con_orden]
 
 
 async def _persistir_ai_recommendation(
@@ -814,27 +876,36 @@ async def reevaluar_plan_guardado(
     alertas_objs = await listar_alertas_activas(db, excluir_leidas=False)
     alertas_texto = [f"{a.zone}: {a.message}" for a in alertas_objs[:5]]
 
-    # 1. Detectar si el clima cambió respecto al momento en que se guardó el plan
+    # 1. Detectar si el clima EMPEORÓ hacia condiciones críticas respecto al plan guardado.
+    # Si el clima mejoró (p. ej. bajó de 32°C a 24°C), NO se marca como cambio riesgoso.
     hubo_cambio = False
     motivos_cambio: list[str] = []
+    t_act = clima_region.temperatura_actual
+    v_act = clima_region.velocidad_viento
     if req.clima_anterior:
         t_prev = req.clima_anterior.get("temperatura")
         v_prev = req.clima_anterior.get("viento")
-        if t_prev is not None and abs(clima_region.temperatura_actual - float(t_prev)) >= 4.0:
-            hubo_cambio = True
-            motivos_cambio.append(
-                f"temperatura ({float(t_prev):.0f}°C → {clima_region.temperatura_actual:.0f}°C)"
-            )
-        if v_prev is not None and abs(clima_region.velocidad_viento - float(v_prev)) >= 12.0:
-            hubo_cambio = True
-            motivos_cambio.append(
-                f"viento ({float(v_prev):.0f} → {clima_region.velocidad_viento:.0f} km/h)"
-            )
-    if clima_region.indice_uv >= 11 or clima_region.velocidad_viento >= 35 or any(
+        if t_prev is not None:
+            t_prev_f = float(t_prev)
+            empeoro_calor = t_act >= 34.0 or (t_act >= 31.0 and (t_act - t_prev_f) >= 5.0)
+            empeoro_frio = t_act <= 13.0 and (t_prev_f - t_act) >= 4.0
+            if empeoro_calor or empeoro_frio:
+                hubo_cambio = True
+                motivos_cambio.append(
+                    f"temperatura crítica ({t_prev_f:.0f}°C → {t_act:.0f}°C)"
+                )
+        if v_prev is not None:
+            v_prev_f = float(v_prev)
+            if v_act >= 30.0 or (v_act - v_prev_f) >= 12.0:
+                hubo_cambio = True
+                motivos_cambio.append(
+                    f"aumento de viento ({v_prev_f:.0f} → {v_act:.0f} km/h)"
+                )
+    if clima_region.indice_uv >= 11 or v_act >= 35 or t_act >= 34.0 or any(
         a.severity == "high" for a in alertas_objs
     ):
         hubo_cambio = True
-        motivos_cambio.append("alerta o condición climática exigente activa")
+        motivos_cambio.append("alerta o condición climática crítica activa")
 
     nombres_en_plan = {p.atractivo_nombre.lower() for p in req.paradas}
     paradas_evaluadas: list[EstadoParadaEvaluada] = []

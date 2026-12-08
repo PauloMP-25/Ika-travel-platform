@@ -127,7 +127,9 @@ class NaturalezaMarinaStrategy(BaseRecommendationStrategy):
         # Actividades marítimas requieren viento suave a moderado (< 30 km/h)
         if viento >= 35:
             return 0.30
-        return 0.95
+        if viento >= 28:
+            return 0.75
+        return 1.0
 
     def directiva_personalizada_ia(self, estilo: str | None, presupuesto: str | None, compania: str | None) -> str:
         return (
@@ -156,8 +158,8 @@ class CulturalPatrimonialStrategy(BaseRecommendationStrategy):
 
     def calcular_ajuste_climatico(self, temperatura: float, viento: float, uv: float) -> float:
         if uv >= 11:
-            return 0.75  # Recorrido peatonal requiere sombra
-        return 0.95
+            return 0.80  # Recorrido peatonal requiere sombra
+        return 1.0
 
     def directiva_personalizada_ia(self, estilo: str | None, presupuesto: str | None, compania: str | None) -> str:
         return (
@@ -182,7 +184,7 @@ class BalancedGeneralStrategy(BaseRecommendationStrategy):
         return 0.10
 
     def calcular_ajuste_climatico(self, temperatura: float, viento: float, uv: float) -> float:
-        return 0.90
+        return 0.98
 
     def directiva_personalizada_ia(self, estilo: str | None, presupuesto: str | None, compania: str | None) -> str:
         return (

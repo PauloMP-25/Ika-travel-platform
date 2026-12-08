@@ -90,14 +90,17 @@ class _ModalCuentaRegresivaSosState extends State<ModalCuentaRegresivaSos>
     Navigator.of(context).pop();
     widget.onDespachado();
 
-    // 0. Registrar reporte de emergencia y notificaciones en backend (Corrección N° 7)
+    // 0. Registrar reporte de emergencia y notificaciones en backend antes de
+    // abrir apps externas (timeout corto de 4s para no frenar el auxilio).
     if (widget.contactos.isNotEmpty) {
-      _sosService.registrarEmergenciaEnBackend(
-        latitud: _sosService.latitudActual,
-        longitud: _sosService.longitudActual,
-        descripcion: widget.mensaje,
-        contacto: widget.contactos.first,
-      );
+      await _sosService
+          .registrarEmergenciaEnBackend(
+            latitud: _sosService.latitudActual,
+            longitud: _sosService.longitudActual,
+            descripcion: widget.mensaje,
+            contacto: widget.contactos.first,
+          )
+          .timeout(const Duration(seconds: 4), onTimeout: () => false);
     }
 
     // 1. SMS silencioso a TODOS los contactos de confianza

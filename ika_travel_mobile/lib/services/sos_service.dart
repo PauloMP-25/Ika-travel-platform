@@ -440,11 +440,10 @@ class SosService {
     required String telefono,
     required String mensaje,
   }) async {
-    final cleanPhone = telefono.replaceAll(RegExp(r'\s+'), '');
-    final uri = Uri(
-      scheme: 'sms',
-      path: cleanPhone,
-      queryParameters: {'body': mensaje},
+    final cleanPhone = telefono.replaceAll(RegExp(r'[^\d+]'), '');
+    // Uri.encodeComponent evita que Xiaomi/MIUI reemplace los espacios por "+".
+    final uri = Uri.parse(
+      'sms:$cleanPhone?body=${Uri.encodeComponent(mensaje)}',
     );
     try {
       return await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -582,13 +581,14 @@ class SosService {
   }) async {
     final principal = contactoPrincipal;
     if (principal == null) return false;
-    // 0. Registrar el reporte SOS y notificaciones en la BD PostgreSQL (Corrección N° 7)
-    registrarEmergenciaEnBackend(
+    // 0. Registrar el reporte SOS y notificaciones en la BD PostgreSQL antes de
+    // salir de la app (timeout corto de 4s para no retrasar el auxilio).
+    await registrarEmergenciaEnBackend(
       latitud: _latitud,
       longitud: _longitud,
       descripcion: descripcionAccidente ?? mensaje,
       contacto: principal,
-    );
+    ).timeout(const Duration(seconds: 4), onTimeout: () => false);
     // 1. SMS silencioso a todos los contactos de confianza
     final enviados = await enviarSmsATodos(mensaje: mensaje);
     await Future.delayed(const Duration(milliseconds: 650));

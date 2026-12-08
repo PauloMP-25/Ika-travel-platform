@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.telephony.SmsManager
+import android.telephony.SubscriptionManager
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
@@ -47,15 +48,38 @@ class MainActivity : FlutterActivity() {
 
                     try {
                         val cleanPhone = telefono.replace(Regex("[^0-9+]"), "")
-                        val smsManager: SmsManager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                            applicationContext.getSystemService(SmsManager::class.java)
-                        } else {
-                            @Suppress("DEPRECATION")
-                            SmsManager.getDefault()
+                        val smsManager: SmsManager = when {
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+                                val baseManager = applicationContext.getSystemService(SmsManager::class.java)
+                                val subId = SubscriptionManager.getDefaultSmsSubscriptionId()
+                                if (subId != SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
+                                    baseManager.createForSubscriptionId(subId)
+                                } else {
+                                    baseManager
+                                }
+                            }
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.M -> {
+                                @Suppress("DEPRECATION")
+                                val subId = SubscriptionManager.getDefaultSmsSubscriptionId()
+                                if (subId != SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
+                                    @Suppress("DEPRECATION")
+                                    SmsManager.getSmsManagerForSubscriptionId(subId)
+                                } else {
+                                    applicationContext.getSystemService(SmsManager::class.java)
+                                }
+                            }
+                            else -> {
+                                @Suppress("DEPRECATION")
+                                SmsManager.getDefault()
+                            }
                         }
 
                         val partes = smsManager.divideMessage(mensaje)
-                        smsManager.sendMultipartTextMessage(cleanPhone, null, partes, null, null)
+                        if (partes.size > 1) {
+                            smsManager.sendMultipartTextMessage(cleanPhone, null, partes, null, null)
+                        } else {
+                            smsManager.sendTextMessage(cleanPhone, null, mensaje, null, null)
+                        }
                         result.success(true)
                     } catch (e: Exception) {
                         result.error("ERROR_ENVIO", e.localizedMessage, null)

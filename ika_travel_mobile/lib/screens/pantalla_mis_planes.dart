@@ -374,6 +374,7 @@ class _PantallaDetallePlanGuardadoState
   late ItinerarioViaje _plan;
   Map<String, dynamic>? _climaVivo;
   bool _cambioClimaticoDetectado = false;
+  bool _climaMejoro = false;
   String? _motivoCambioVivo;
 
   bool _reevaluando = false;
@@ -391,7 +392,8 @@ class _PantallaDetallePlanGuardadoState
       final clima = await _weatherService.obtenerClimaActual();
       if (!mounted || clima == null) return;
       final prev = _plan.climaAlCrear;
-      bool cambio = false;
+      bool cambioCritico = false;
+      bool mejoro = false;
       String? motivo;
 
       final tAct = (clima['temperatura_actual'] as num?)?.toDouble() ?? 0;
@@ -401,25 +403,42 @@ class _PantallaDetallePlanGuardadoState
       if (prev != null) {
         final tPrev = (prev['temperatura'] as num?)?.toDouble();
         final vPrev = (prev['viento'] as num?)?.toDouble();
-        if (tPrev != null && (tAct - tPrev).abs() >= 4.0) {
-          cambio = true;
+        if (tPrev != null) {
+          final empeoroCalor =
+              tAct >= 34.0 || (tAct >= 31.0 && (tAct - tPrev) >= 5.0);
+          final empeoroFrio = tAct <= 13.0 && (tPrev - tAct) >= 4.0;
+          if (empeoroCalor || empeoroFrio) {
+            cambioCritico = true;
+            motivo =
+                'Temperatura crítica: cambió de ${tPrev.round()}°C a ${tAct.round()}°C.';
+          } else if (tPrev >= 29.0 &&
+              tAct >= 18.0 &&
+              tAct <= 28.0 &&
+              (tPrev - tAct) >= 4.0) {
+            mejoro = true;
+            motivo =
+                'Bajó de ${tPrev.round()}°C a ${tAct.round()}°C: condiciones aún más cómodas para tu plan.';
+          }
+        }
+        if (!cambioCritico &&
+            vPrev != null &&
+            (vAct >= 30.0 || (vAct - vPrev) >= 12.0)) {
+          cambioCritico = true;
           motivo =
-              'La temperatura cambió de ${tPrev.round()}°C a ${tAct.round()}°C.';
-        } else if (vPrev != null && (vAct - vPrev).abs() >= 12.0) {
-          cambio = true;
-          motivo =
-              'El viento cambió de ${vPrev.round()} a ${vAct.round()} km/h.';
+              'El viento aumentó de ${vPrev.round()} a ${vAct.round()} km/h.';
         }
       }
-      if (uvAct >= 11 || vAct >= 35) {
-        cambio = true;
+      if (uvAct >= 11 || vAct >= 35 || tAct >= 34.0) {
+        cambioCritico = true;
+        mejoro = false;
         motivo ??=
-            'Condiciones exigentes ahora (${tAct.round()}°C, viento ${vAct.round()} km/h, UV ${uvAct.round()}).';
+            'Condiciones críticas ahora (${tAct.round()}°C, viento ${vAct.round()} km/h, UV ${uvAct.round()}).';
       }
 
       setState(() {
         _climaVivo = clima;
-        _cambioClimaticoDetectado = cambio;
+        _cambioClimaticoDetectado = cambioCritico;
+        _climaMejoro = !cambioCritico && mejoro;
         _motivoCambioVivo = motivo;
       });
     } catch (_) {}
@@ -725,8 +744,10 @@ class _PantallaDetallePlanGuardadoState
                           child: Text(
                             _cambioClimaticoDetectado ||
                                     estadoGeneral == 'riesgo'
-                                ? 'El clima cambió — conviene re-evaluar con IA'
-                                : 'Clima actual en Ica verificado',
+                                ? 'Alerta climática — conviene re-evaluar con IA'
+                                : (_climaMejoro
+                                    ? 'El clima mejoró — tu plan sigue óptimo'
+                                    : 'Clima actual en Ica verificado'),
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 13.5,
